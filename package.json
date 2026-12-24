@@ -81,7 +81,7 @@
     "prisma": "6.19.3",
     "rimraf": "^5.0.0",
     "ts-jest": "^29.4.12",
-    "tsup": "^8.0.0",
+    "tsup": "^9.0.0",
     "typescript": "^5.9.3"
   },
   "engines": {
