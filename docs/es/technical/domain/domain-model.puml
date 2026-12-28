@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+hide empty members
+hide circle
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 60
+top to bottom direction
+
+class PrismaConfig
+class Entidad {
+  id
+}
+class DescripcionModelo {
+  fields
+  uniqueConstraints
+}
+class ArbolBusqueda
+class Transaccion
+
+PrismaConfig "1" -down- "0..*" Entidad : rige
+Entidad "0..*" -down- "1" DescripcionModelo : descrita por
+ArbolBusqueda "0..*" -up- "1" DescripcionModelo : nombra campos de
+Transaccion "0..1" -right- "0..*" Entidad : envuelve
+
+@enduml
