@@ -1,7 +1,10 @@
 import { Search } from "./structures/types/search.types";
-import { isValidValue } from "./utils/validation-utils";
+import { isApplicableValue, isValidValue } from "./utils/validation-utils";
 import { getPrismaInstance, isCaseInsensitiveSearch, isPrismaConfigured } from "./config";
 import { getDatabaseProviderCached } from "./utils/database-utils";
+
+/** Operator keys of a condition; `gte` and `lte` are counted together as one */
+const OPERATOR_KEYS = ["equals", "like", "startsWith", "endsWith", "in", "notIn", "hasSome", "hasEvery", "isNull", "between"];
 
 /** Providers that accept Prisma's explicit `mode: 'insensitive'` */
 const PROVIDERS_WITH_CASE_MODE = new Set(["postgresql", "mongodb"]);
@@ -89,7 +92,35 @@ export default class SearchResolver {
         input: Search.Input,
         modelInfo?: any
     ): Record<string, any> {
-        const resolved = this.resolve(input, modelInfo);
+        return this.combine(baseFilter, this.resolve(input, modelInfo));
+    }
+
+    /**
+     * Like {@link merge}, for operations that write: no condition is ever pruned
+     *
+     * @throws Error if any part of the tree would be left out of the query
+     * @internal
+     */
+    public static mergeStrict(
+        baseFilter: Record<string, any>,
+        input: Search.Input,
+        modelInfo?: any
+    ): Record<string, any> {
+        const root: Search.Node = Array.isArray(input)
+            ? { and: input as readonly Search.Node[] }
+            : (input as Search.Node);
+
+        return this.combine(baseFilter, this.resolveNode(root, modelInfo, true));
+    }
+
+    /**
+     * Adds a resolved search fragment to a base filter without overwriting any of its keys
+     * @private
+     */
+    private static combine(
+        baseFilter: Record<string, any>,
+        resolved: Record<string, any> | null
+    ): Record<string, any> {
         if (!resolved) return { ...baseFilter };
 
         const filter = { ...baseFilter };
@@ -134,13 +165,73 @@ export default class SearchResolver {
         const oversized = this.findLargeList(root, chunkSize);
         if (!oversized) return null;
 
-        const { key, values } = oversized;
+        return this.splitList(root, chunkSize, chunkSize, oversized.key, oversized.values);
+    }
+
+    /**
+     * One tree per slice of the first oversized list
+     * @private
+     */
+    private static splitList(
+        root: Search.Node,
+        threshold: number,
+        chunkSize: number,
+        key: "in" | "notIn",
+        values: unknown[]
+    ): Search.Input[] {
         const chunks: unknown[][] = [];
         for (let index = 0; index < values.length; index += chunkSize) {
             chunks.push(values.slice(index, index + chunkSize));
         }
 
-        return chunks.map(chunk => this.replaceFirstLargeList(root, chunkSize, key, chunk, { done: false }));
+        return chunks.map(chunk => this.replaceFirstLargeList(root, threshold, key, chunk, { done: false }));
+    }
+
+    /**
+     * Splits an oversized list condition into queries whose results can be recombined exactly
+     *
+     * @param input - Search tree to inspect
+     * @param threshold - A list is oversized when it holds more values than this
+     * @param negatedChunkSize - Values per query when the condition negates, which databases
+     * cannot split further by themselves
+     * @param modelInfo - Model information, used to detect to-many relations in the path
+     * @returns One tree per chunk and how to combine their results, or null when there is
+     * nothing to split or splitting the condition would change its meaning
+     * @internal
+     */
+    public static planChunks(
+        input: Search.Input,
+        threshold: number,
+        negatedChunkSize: number,
+        modelInfo?: any
+    ): { searches: Search.Input[]; combination: "union" | "intersection" } | null {
+        const root: Search.Node = Array.isArray(input)
+            ? { and: input as readonly Search.Node[] }
+            : (input as Search.Node);
+
+        const oversized = this.findLargeList(root, threshold);
+        if (!oversized) return null;
+
+        const { key, values, condition, negated } = oversized;
+        const keys = condition.field.split(".");
+        const crossesList = keys.some((_, index) => {
+            const field = this.getFieldInfoForPath(keys.slice(0, index + 1).join("."), modelInfo);
+            return field?.kind === "object" && field.isList === true;
+        });
+        const quantifier = crossesList ? (condition.relation ?? "some") : null;
+
+        if (quantifier === "some" && key === "notIn") return null;
+        if (quantifier === "every" && key === "in") return null;
+        if (quantifier === "none" && key === "notIn") return null;
+
+        const negates = key === "notIn" || negated || quantifier === "none";
+        const size = negates ? Math.min(threshold, negatedChunkSize) : threshold;
+        const intersects = (key === "notIn") !== negated !== (quantifier === "none");
+
+        return {
+            searches: this.splitList(root, threshold, size, key, values),
+            combination: intersects ? "intersection" : "union"
+        };
     }
 
     /**
@@ -149,19 +240,20 @@ export default class SearchResolver {
      */
     private static findLargeList(
         node: Search.Node,
-        chunkSize: number
-    ): { key: "in" | "notIn"; values: unknown[] } | null {
+        chunkSize: number,
+        negated: boolean = false
+    ): { key: "in" | "notIn"; values: unknown[]; condition: LooseCondition; negated: boolean } | null {
         if (!node || typeof node !== "object") return null;
 
-        if (this.isAndNode(node)) return this.findLargeListIn(node.and, chunkSize);
-        if (this.isOrNode(node)) return this.findLargeListIn(node.or, chunkSize);
-        if (this.isNotNode(node)) return this.findLargeList(node.not, chunkSize);
+        if (this.isAndNode(node)) return this.findLargeListIn(node.and, chunkSize, negated);
+        if (this.isOrNode(node)) return this.findLargeListIn(node.or, chunkSize, negated);
+        if (this.isNotNode(node)) return this.findLargeList(node.not, chunkSize, !negated);
 
         const condition = node as LooseCondition;
         for (const key of ["in", "notIn"] as const) {
             const values = condition[key];
             if (Array.isArray(values) && values.length > chunkSize) {
-                return { key, values: [...values] };
+                return { key, values: [...values], condition, negated };
             }
         }
 
@@ -171,10 +263,11 @@ export default class SearchResolver {
     /** @private */
     private static findLargeListIn(
         children: readonly Search.Node[],
-        chunkSize: number
-    ): { key: "in" | "notIn"; values: unknown[] } | null {
+        chunkSize: number,
+        negated: boolean
+    ): { key: "in" | "notIn"; values: unknown[]; condition: LooseCondition; negated: boolean } | null {
         for (const child of children) {
-            const found = this.findLargeList(child, chunkSize);
+            const found = this.findLargeList(child, chunkSize, negated);
             if (found) return found;
         }
         return null;
@@ -222,18 +315,62 @@ export default class SearchResolver {
      * @returns The Prisma fragment, or null when the node contributes nothing
      * @private
      */
-    private static resolveNode(node: Search.Node, modelInfo?: any): Record<string, any> | null {
+    private static resolveNode(node: Search.Node, modelInfo?: any, strict: boolean = false): Record<string, any> | null {
+        if (strict) this.assertSingleKind(node);
         if (!node || typeof node !== "object") return null;
 
-        if (this.isAndNode(node)) return this.resolveGroup(node.and, "AND", modelInfo);
-        if (this.isOrNode(node)) return this.resolveGroup(node.or, "OR", modelInfo);
+        if (this.isAndNode(node)) return this.resolveGroup(node.and, "AND", modelInfo, strict);
+        if (this.isOrNode(node)) return this.resolveGroup(node.or, "OR", modelInfo, strict);
 
         if (this.isNotNode(node)) {
-            const inner = this.resolveNode(node.not, modelInfo);
+            const inner = this.resolveNode(node.not, modelInfo, strict);
             return inner ? { NOT: inner } : null;
         }
 
-        return this.resolveCondition(node as LooseCondition, modelInfo);
+        if (!strict) return this.resolveCondition(node as LooseCondition, modelInfo);
+
+        const condition = node as LooseCondition;
+        this.assertApplicable(condition);
+
+        const resolved = this.resolveCondition(condition, modelInfo, true);
+        if (!resolved) this.rejectSearch(condition.field);
+        return resolved;
+    }
+
+    /**
+     * Rejects a node that is not exactly one of `and`, `or`, `not` or a condition
+     * @private
+     */
+    private static assertSingleKind(node: unknown): void {
+        const kinds = node && typeof node === "object"
+            ? ["and", "or", "not", "field"].filter(kind => kind in node)
+            : [];
+
+        if (kinds.length !== 1) this.rejectSearch();
+    }
+
+    /**
+     * Rejects a condition that does not carry exactly one operator with a usable value
+     * @private
+     */
+    private static assertApplicable(condition: LooseCondition): void {
+        const values = condition as unknown as Record<string, unknown>;
+        const operators = OPERATOR_KEYS.filter(key => key in values);
+        const bounds = ["gte", "lte"].filter(key => key in values);
+
+        const usable = operators.length + Math.min(bounds.length, 1) === 1
+            && [...operators, ...bounds].every(key =>
+                (key === "equals" && values[key] === null) || isApplicableValue(values[key]))
+            && (!("isNull" in values) || values.isNull === true)
+            && (!("between" in values) || (Array.isArray(values.between) && values.between.length === 2));
+
+        if (!usable) this.rejectSearch(condition.field);
+    }
+
+    /** @private */
+    private static rejectSearch(field?: string): never {
+        const target = field ? ` on "${field}"` : "";
+        throw new Error(`Invalid search condition${target}: it would be left out of the query.`);
     }
 
     /**
@@ -245,12 +382,14 @@ export default class SearchResolver {
     private static resolveGroup(
         children: readonly Search.Node[],
         operator: "AND" | "OR",
-        modelInfo?: any
+        modelInfo?: any,
+        strict: boolean = false
     ): Record<string, any> | null {
         if (!Array.isArray(children)) return null;
+        if (strict && children.length === 0) this.rejectSearch();
 
         const resolved = children
-            .map(child => this.resolveNode(child, modelInfo))
+            .map(child => this.resolveNode(child, modelInfo, strict))
             .filter((fragment): fragment is Record<string, any> => fragment !== null);
 
         if (resolved.length === 0) return null;
@@ -265,7 +404,8 @@ export default class SearchResolver {
      */
     private static resolveCondition(
         condition: LooseCondition,
-        modelInfo?: any
+        modelInfo?: any,
+        strict: boolean = false
     ): Record<string, any> | null {
         const path = condition.field;
         if (typeof path !== "string" || path.trim() === "") return null;
@@ -273,13 +413,13 @@ export default class SearchResolver {
         // A path that dives into a JSON column becomes a Prisma JSON filter instead of nesting.
         const json = modelInfo ? this.splitJsonPath(path, modelInfo) : null;
         if (json) {
-            const jsonOperator = this.buildJsonOperator(condition, json.segments);
+            const jsonOperator = this.buildJsonOperator(condition, json.segments, strict);
             if (!jsonOperator) return null;
             return this.expandPath(json.column, jsonOperator, modelInfo, condition.relation ?? "some");
         }
 
         const fieldInfo = modelInfo ? this.getFieldInfoForPath(path, modelInfo) : null;
-        const operator = this.buildOperator(condition, fieldInfo);
+        const operator = this.buildOperator(condition, fieldInfo, strict);
         if (!operator) return null;
 
         const quantifier = condition.relation ?? "some";
@@ -359,49 +499,61 @@ export default class SearchResolver {
      * Values that cannot produce a meaningful constraint — empty strings, empty arrays,
      * undefined bounds — return null so the caller can prune the condition (R8).
      */
-    private static buildOperator(condition: LooseCondition, fieldInfo?: any): Record<string, any> | null {
+    private static buildOperator(
+        condition: LooseCondition,
+        fieldInfo?: any,
+        strict: boolean = false
+    ): Record<string, any> | null {
         if (condition.isNull === true) return { equals: null };
 
         if ("equals" in condition) {
             if (condition.equals === null) return { equals: null };
-            if (!isValidValue(condition.equals)) return null;
+            if (!this.accepts(condition.equals, strict)) return null;
 
             // `equals` stays case-sensitive unless the condition asks otherwise
             return this.withCaseMode({ equals: condition.equals }, condition, condition.insensitive === true);
         }
 
         if ("like" in condition) {
-            if (!isValidValue(condition.like)) return null;
+            if (!this.accepts(condition.like, strict)) return null;
             return this.withCaseMode({ contains: condition.like }, condition);
         }
 
         if ("startsWith" in condition) {
-            if (!isValidValue(condition.startsWith)) return null;
+            if (!this.accepts(condition.startsWith, strict)) return null;
             return this.withCaseMode({ startsWith: condition.startsWith }, condition);
         }
 
         if ("endsWith" in condition) {
-            if (!isValidValue(condition.endsWith)) return null;
+            if (!this.accepts(condition.endsWith, strict)) return null;
             return this.withCaseMode({ endsWith: condition.endsWith }, condition);
         }
 
         if ("in" in condition) {
-            return isValidValue(condition.in) ? { in: [...condition.in!] } : null;
+            return this.accepts(condition.in, strict) ? { in: [...condition.in!] } : null;
         }
 
         if ("notIn" in condition) {
-            return isValidValue(condition.notIn) ? { notIn: [...condition.notIn!] } : null;
+            return this.accepts(condition.notIn, strict) ? { notIn: [...condition.notIn!] } : null;
         }
 
         if ("hasSome" in condition) {
-            return isValidValue(condition.hasSome) ? { hasSome: [...condition.hasSome!] } : null;
+            return this.accepts(condition.hasSome, strict) ? { hasSome: [...condition.hasSome!] } : null;
         }
 
         if ("hasEvery" in condition) {
-            return isValidValue(condition.hasEvery) ? { hasEvery: [...condition.hasEvery!] } : null;
+            return this.accepts(condition.hasEvery, strict) ? { hasEvery: [...condition.hasEvery!] } : null;
         }
 
         return this.buildRangeOperator(condition, fieldInfo);
+    }
+
+    /**
+     * Whether a value yields a constraint. Strict resolution has already validated it.
+     * @private
+     */
+    private static accepts(value: unknown, strict: boolean): boolean {
+        return strict || isValidValue(value);
     }
 
     /**
@@ -463,7 +615,8 @@ export default class SearchResolver {
      */
     private static buildJsonOperator(
         condition: LooseCondition,
-        segments: (string | number)[]
+        segments: (string | number)[],
+        strict: boolean = false
     ): Record<string, any> | null {
         const path = this.formatJsonPath(segments);
         const insensitive = (condition.insensitive ?? isCaseInsensitiveSearch()) && this.providerSupportsCaseMode();
@@ -471,24 +624,24 @@ export default class SearchResolver {
 
         if ("equals" in condition) {
             if (condition.equals === null) return { path, equals: null };
-            return isValidValue(condition.equals) ? { path, equals: condition.equals } : null;
+            return this.accepts(condition.equals, strict) ? { path, equals: condition.equals } : null;
         }
 
         if ("like" in condition) {
-            return isValidValue(condition.like) ? { path, string_contains: condition.like, ...mode } : null;
+            return this.accepts(condition.like, strict) ? { path, string_contains: condition.like, ...mode } : null;
         }
 
         if ("startsWith" in condition) {
-            return isValidValue(condition.startsWith) ? { path, string_starts_with: condition.startsWith, ...mode } : null;
+            return this.accepts(condition.startsWith, strict) ? { path, string_starts_with: condition.startsWith, ...mode } : null;
         }
 
         if ("endsWith" in condition) {
-            return isValidValue(condition.endsWith) ? { path, string_ends_with: condition.endsWith, ...mode } : null;
+            return this.accepts(condition.endsWith, strict) ? { path, string_ends_with: condition.endsWith, ...mode } : null;
         }
 
         // A JSON array holding all the listed values
         if ("hasEvery" in condition) {
-            return isValidValue(condition.hasEvery) ? { path, array_contains: [...condition.hasEvery!] } : null;
+            return this.accepts(condition.hasEvery, strict) ? { path, array_contains: [...condition.hasEvery!] } : null;
         }
 
         const range = this.rangeBounds(condition);
@@ -511,7 +664,9 @@ export default class SearchResolver {
     private static formatJsonPath(segments: readonly (string | number)[]): string | string[] {
         if (this.currentProvider() === "mysql") {
             return segments.reduce<string>((acc, segment) => {
-                return typeof segment === "number" ? `${acc}[${segment}]` : `${acc}.${segment}`;
+                if (typeof segment === "number") return `${acc}[${segment}]`;
+                const key = /^[A-Za-z_$][\w$]*$/.test(segment) ? segment : JSON.stringify(segment);
+                return `${acc}.${key}`;
             }, "$");
         }
 

@@ -1,8 +1,10 @@
-import { getPrismaInstance, isParallelEnabled } from './config';
+import { isParallelEnabled } from './config';
+import { resolveClient, shouldDisableParallel } from './utils/transaction-utils';
+import { isInTransaction } from './transaction-context';
 import { executeInParallel } from './utils/parallel-utils';
 import { getDatabaseProviderCached } from './utils/database-utils';
 import { isObject, isNonEmptyArray } from './utils/validation-utils';
-import { logError } from './utils/error-utils';
+import { isUniqueConstraintError, logError } from './utils/error-utils';
 import type { PrismaClient } from '@prisma/client';
 
 import ModelUtils from './model-utils';
@@ -433,7 +435,7 @@ export default class DataUtils {
             return { success: 0, failed: 0 };
         }
 
-        const prisma = getPrismaInstance();
+        const prisma = resolveClient();
 
         // Group relations by field for batch processing
         // Use Map for O(1) lookups
@@ -597,6 +599,7 @@ export default class DataUtils {
         // Determine if we should use parallel execution
         const useParallel = options?.parallel !== false &&
             isParallelEnabled() &&
+            !shouldDisableParallel() &&
             operations.length > 1;
 
         if (useParallel) {
@@ -622,6 +625,7 @@ export default class DataUtils {
                 } catch (error) {
                     // Use error-utils for error handling
                     logError('apply relation', error as Error);
+                    if (isInTransaction()) throw error;
                     failed++;
                 }
             }
@@ -668,7 +672,9 @@ export default class DataUtils {
 
             if (!joinTableInfo) {
                 // If we can't get join table info, skip this field
-                logError('apply explicit relation', new Error(`Could not get join table info for ${modelName}.${fieldName}`));
+                const error = new Error(`Could not get join table info for ${modelName}.${fieldName}`);
+                logError('apply explicit relation', error);
+                if (isInTransaction()) throw error;
                 totalFailed += entityRelations.reduce((sum, rel) => sum + rel.relatedIds.length, 0);
                 continue;
             }
@@ -679,7 +685,9 @@ export default class DataUtils {
             const joinTableModel = (prisma as Record<string, any>)[joinTableName.charAt(0).toLowerCase() + joinTableName.slice(1)];
 
             if (!joinTableModel) {
-                logError('apply explicit relation', new Error(`Join table model ${joinTableName} not found in Prisma client`));
+                const error = new Error(`Join table model ${joinTableName} not found in Prisma client`);
+                logError('apply explicit relation', error);
+                if (isInTransaction()) throw error;
                 totalFailed += entityRelations.reduce((sum, rel) => sum + rel.relatedIds.length, 0);
                 continue;
             }
@@ -704,10 +712,10 @@ export default class DataUtils {
                 continue;
             }
 
+            const provider = getDatabaseProviderCached(prisma as PrismaClient | undefined);
+            const supportsSkipDuplicates = provider !== 'sqlite' && provider !== 'mongodb' && provider !== 'sqlserver';
+
             try {
-                // Check if database supports skipDuplicates
-                const provider = getDatabaseProviderCached(prisma as PrismaClient | undefined);
-                const supportsSkipDuplicates = provider !== 'sqlite' && provider !== 'mongodb' && provider !== 'sqlserver';
 
                 // Use createMany with skipDuplicates to avoid errors on existing relations
                 const createOptions: { data: Array<Record<string, number | string>>; skipDuplicates?: boolean } = {
@@ -719,14 +727,83 @@ export default class DataUtils {
 
                 const result = await joinTableModel.createMany(createOptions);
 
+                if (isInTransaction() && supportsSkipDuplicates && result.count < joinRecords.length) {
+                    await this.assertLinksExist(joinTableModel, joinTableName, joinRecords);
+                }
+
                 totalSuccess += result.count || joinRecords.length;
             } catch (error) {
                 logError('apply explicit relation', error as Error);
-                totalFailed += joinRecords.length;
+                if (!isInTransaction()) {
+                    totalFailed += joinRecords.length;
+                    continue;
+                }
+                if (supportsSkipDuplicates || !isUniqueConstraintError(error as Error)) throw error;
+
+                totalSuccess += await this.createMissingLinks(joinTableModel, joinRecords);
             }
         }
 
         return { success: totalSuccess, failed: totalFailed };
+    }
+
+    /**
+     * Creates join records one by one, leaving out those that already exist.
+     * Stands in for `skipDuplicates` on providers that lack it.
+     *
+     * @param joinTableModel - Prisma delegate of the join table
+     * @param joinRecords - Records to create
+     * @returns Number of records created
+     * @throws Error on any failure other than an existing record
+     *
+     * @private
+     * @internal
+     */
+    private static async createMissingLinks(
+        joinTableModel: { create: (args: { data: Record<string, number | string> }) => Promise<unknown> },
+        joinRecords: Array<Record<string, number | string>>
+    ): Promise<number> {
+        let created = 0;
+
+        for (const data of joinRecords) {
+            try {
+                await joinTableModel.create({ data });
+                created++;
+            } catch (error) {
+                if (!isUniqueConstraintError(error as Error)) throw error;
+            }
+        }
+
+        return created;
+    }
+
+    /**
+     * Ensures that every join record skipped by `createMany` was skipped because it
+     * already existed. MySQL also skips rows that violate a foreign key when
+     * `skipDuplicates` is set.
+     *
+     * @param joinTableModel - Prisma delegate of the join table
+     * @param joinTableName - Name of the join table model
+     * @param joinRecords - Records that must exist in the join table
+     * @throws Error when any of the records is not in the join table
+     *
+     * @private
+     * @internal
+     */
+    private static async assertLinksExist(
+        joinTableModel: { count: (args: { where: Record<string, unknown> }) => Promise<number> },
+        joinTableName: string,
+        joinRecords: Array<Record<string, number | string>>
+    ): Promise<void> {
+        const unique = [...new Map(joinRecords.map(record => [JSON.stringify(record), record])).values()];
+
+        for (let start = 0; start < unique.length; start += 500) {
+            const chunk = unique.slice(start, start + 500);
+
+            if (await joinTableModel.count({ where: { OR: chunk } }) < chunk.length) {
+                throw new Error(`Failed to create links in ${joinTableName}`);
+            }
+        }
     }
 
     /**

@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.4] - 2026-12-28
+
+### Security
+
+- Field names given to raw batch operations are now checked against the model and escaped.
+
+### Changed
+
+- `updateManyById` and raw `upsertMany` throw on a key that is not a field of the model. Relations
+  are still ignored.
+- `deleteByFilter` and `updateByFilter` never leave part of `filter` or `search` out of the query:
+  empty strings, `0` and `false` are applied as values, and an `undefined`, `null` with no
+  meaning, empty array or empty object throws. Reads keep ignoring such conditions.
+- Inside a transaction, a failed batch in `updateManyById` or raw `upsertMany`, and a failed
+  many-to-many link, are now thrown instead of only logged.
+- `engines.node` is now `>=18.18`, the minimum Prisma 6 runs on.
+
+### Fixed
+
+- `deleteByFilter` and `updateByFilter` dropped empty values from `filter` and `search`, so they
+  could affect every row.
+- `updateManyById` discarded `Date` values and updated nothing for string ids.
+- Raw batch writes dropped the milliseconds of dates and, on SQLite, stored them in a format that
+  Prisma filters did not match.
+- `findByFilter` returned wrong rows for `notIn` lists over 10,000 values, and ignored pagination
+  for any list that size.
+- Many-to-many links and raw statements did not run on the active or explicit transaction.
+- `createMany` returned 0 instead of throwing inside a transaction, and on SQLite one unique
+  collision lost the whole batch.
+- `upsertMany` with `useRawQuery: false` did not create rows that had no unique value.
+- A list relation to a model with two or more to-one relations was taken for a join table.
+- The database provider was not detected from the Prisma client, falling back to `DATABASE_URL`
+  and then to SQLite.
+
 ## [3.1.3] - 2026-08-09
 
 Administrative release, no code changes from 3.1.2. The `v3.1.2` git tag was deleted and

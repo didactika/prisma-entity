@@ -162,7 +162,7 @@ describe('Connection Pool Configuration', () => {
         it('should return default for MySQL without connection_limit', () => {
             process.env.DATABASE_URL = 'mysql://user:pass@localhost:3306/db';
             
-            const prisma = new PrismaClient();
+            const prisma = { _activeProvider: 'mysql' } as unknown as PrismaClient;
             configurePrisma(prisma);
             
             const poolSize = getConnectionPoolSize();
@@ -172,7 +172,7 @@ describe('Connection Pool Configuration', () => {
         it('should return default for PostgreSQL without connection_limit', () => {
             process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/db';
             
-            const prisma = new PrismaClient();
+            const prisma = { _activeProvider: 'postgresql' } as unknown as PrismaClient;
             configurePrisma(prisma);
             
             const poolSize = getConnectionPoolSize();

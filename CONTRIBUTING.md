@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to contribute. By contributing to prisma-entity-framework,
+Thanks for taking the time to contribute. By contributing to @didactika/prisma-entity,
 you agree to follow the organization's [Code of Conduct](https://github.com/didactika/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## Before you start
