@@ -141,6 +141,12 @@ export default class SearchBuilder {
                         : bounds.length > 0 && bounds.every(bound => isApplicableValue(option[bound]));
 
                 if (!usable) reject(`value for "${option.keys.join(", ")}"`);
+
+                if (name === "stringSearch" && option.value === "" && option.mode && option.mode !== "EXACT") {
+                    throw new Error(
+                        `Invalid search value for "${option.keys.join(", ")}": an empty "${option.mode}" matches every value.`
+                    );
+                }
             }
         }
     }

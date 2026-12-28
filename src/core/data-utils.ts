@@ -700,7 +700,7 @@ export default class DataUtils {
             }
 
             const provider = getDatabaseProviderCached(prisma as PrismaClient | undefined);
-            const supportsSkipDuplicates = provider !== 'sqlite' && provider !== 'mongodb' && provider !== 'sqlserver';
+            const supportsSkipDuplicates = provider === 'postgresql';
 
             try {
 
@@ -712,22 +712,25 @@ export default class DataUtils {
                     createOptions.skipDuplicates = true;
                 }
 
-                const result = await joinTableModel.createMany(createOptions);
-
-                if (isInTransaction() && supportsSkipDuplicates && result.count < joinRecords.length) {
-                    await this.assertLinksExist(joinTableModel, joinTableName, joinRecords);
+                if (provider === 'mongodb' && isInTransaction()) {
+                    totalSuccess += await this.createUnstoredLinks(joinTableModel, joinRecords);
+                    continue;
                 }
+
+                const result = await joinTableModel.createMany(createOptions);
 
                 totalSuccess += result.count || joinRecords.length;
             } catch (error) {
-                logError('apply explicit relation', error as Error);
-                if (!isInTransaction()) {
+                if (supportsSkipDuplicates || (isInTransaction() && !isUniqueConstraintError(error as Error))) {
+                    logError('apply explicit relation', error as Error);
+                    if (isInTransaction()) throw error;
                     totalFailed += joinRecords.length;
                     continue;
                 }
-                if (supportsSkipDuplicates || !isUniqueConstraintError(error as Error)) throw error;
 
-                totalSuccess += await this.createMissingLinks(joinTableModel, joinRecords);
+                const { created, failed } = await this.createMissingLinks(joinTableModel, joinRecords);
+                totalSuccess += created;
+                totalFailed += failed;
             }
         }
 
@@ -740,8 +743,8 @@ export default class DataUtils {
      *
      * @param joinTableModel - Prisma delegate of the join table
      * @param joinRecords - Records to create
-     * @returns Number of records created
-     * @throws Error on any failure other than an existing record
+     * @returns Number of records created and number that failed
+     * @throws Error on any failure other than an existing record inside a transaction
      *
      * @private
      * @internal
@@ -749,48 +752,59 @@ export default class DataUtils {
     private static async createMissingLinks(
         joinTableModel: { create: (args: { data: Record<string, number | string> }) => Promise<unknown> },
         joinRecords: Array<Record<string, number | string>>
-    ): Promise<number> {
+    ): Promise<{ created: number; failed: number }> {
         let created = 0;
+        let failed = 0;
 
         for (const data of joinRecords) {
             try {
                 await joinTableModel.create({ data });
                 created++;
             } catch (error) {
-                if (!isUniqueConstraintError(error as Error)) throw error;
+                if (isUniqueConstraintError(error as Error)) continue;
+                if (isInTransaction()) throw error;
+                logError('apply explicit relation', error as Error);
+                failed++;
             }
         }
 
-        return created;
+        return { created, failed };
     }
 
     /**
-     * Ensures that every join record skipped by `createMany` was skipped because it
-     * already existed. MySQL also skips rows that violate a foreign key when
-     * `skipDuplicates` is set.
+     * Creates the join records that are not stored yet. MongoDB aborts a transaction on the first
+     * failed write, so existing links have to be found before writing.
      *
      * @param joinTableModel - Prisma delegate of the join table
-     * @param joinTableName - Name of the join table model
      * @param joinRecords - Records that must exist in the join table
-     * @throws Error when any of the records is not in the join table
+     * @returns Number of records created
      *
      * @private
      * @internal
      */
-    private static async assertLinksExist(
-        joinTableModel: { count: (args: { where: Record<string, unknown> }) => Promise<number> },
-        joinTableName: string,
+    private static async createUnstoredLinks(
+        joinTableModel: {
+            findMany: (args: { where: Record<string, unknown> }) => Promise<Array<Record<string, unknown>>>;
+            createMany: (args: { data: Array<Record<string, number | string>> }) => Promise<{ count: number }>;
+        },
         joinRecords: Array<Record<string, number | string>>
-    ): Promise<void> {
-        const unique = [...new Map(joinRecords.map(record => [JSON.stringify(record), record])).values()];
+    ): Promise<number> {
+        const keyOf = (record: Record<string, unknown>, fields: string[]): string =>
+            fields.map(field => String(record[field])).join('|');
+        const fields = Object.keys(joinRecords[0]);
+        const pending = new Map(joinRecords.map(record => [keyOf(record, fields), record]));
+        const records = [...pending.values()];
 
-        for (let start = 0; start < unique.length; start += 500) {
-            const chunk = unique.slice(start, start + 500);
-
-            if (await joinTableModel.count({ where: { OR: chunk } }) < chunk.length) {
-                throw new Error(`Failed to create links in ${joinTableName}`);
+        for (let start = 0; start < records.length; start += 500) {
+            const stored = await joinTableModel.findMany({ where: { OR: records.slice(start, start + 500) } });
+            for (const record of stored) {
+                pending.delete(keyOf(record, fields));
             }
         }
+
+        if (pending.size === 0) return 0;
+
+        return (await joinTableModel.createMany({ data: [...pending.values()] })).count;
     }
 
     /**

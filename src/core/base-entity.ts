@@ -18,6 +18,8 @@ interface BaseEntityCtor<TModel extends object> {
     getModelInformation(): ReturnType<typeof ModelUtils.getModelInformationCached>;
 }
 
+const warnedClasses = new WeakSet<object>();
+
 interface BaseEntityBatchCtor<TModel extends object>
     extends BaseEntityCtor<TModel> {
     updateManyById(
@@ -245,6 +247,7 @@ export default abstract class BaseEntity<
      * ```
      */
     async create(options?: EntityOperationOptions): Promise<TModel> {
+        this.warnShadowedProperties();
         const { model } = this.constructor as BaseEntityCtor<TModel>;
 
         // Type guard: check if model has create method
@@ -545,6 +548,9 @@ export default abstract class BaseEntity<
      * Updates the entity in the database
      * Sanitizes keys, processes relations, normalizes FKs, and prunes non-updateable fields
      * 
+     * An `@updatedAt` value equal to the stored one is left out, so that Prisma writes the current
+     * time.
+     * 
      * @returns The updated entity
      * @throws Error if id is missing or model is not defined
      * 
@@ -556,6 +562,7 @@ export default abstract class BaseEntity<
      * ```
      */
     async update(options?: EntityOperationOptions): Promise<TModel> {
+        this.warnShadowedProperties();
         const thisRecord = this as Record<string, unknown>;
         const id = thisRecord.id;
 
@@ -595,10 +602,56 @@ export default abstract class BaseEntity<
         );
         const pruned = BaseEntityHelpers.pruneUpdatePayload(normalized);
 
+        await BaseEntity.dropStoredUpdatedAt(typedModel, id, pruned, modelInfo);
+
         // Update entity and refresh instance properties
         const updatedEntity = await typedModel.update({ where: { id }, data: pruned });
         this.assignProperties(updatedEntity);
         return updatedEntity;
+    }
+
+    /**
+     * Removes from an update payload the `@updatedAt` values that are already stored, which were
+     * read with the record and would stop Prisma from writing the current time
+     */
+    private static async dropStoredUpdatedAt<TModel extends object>(
+        entityModel: EntityPrismaModel<TModel>,
+        id: number | string,
+        payload: Record<string, unknown>,
+        modelInfo: ReturnType<typeof ModelUtils.getModelInformationCached> | null
+    ): Promise<void> {
+        const names = (modelInfo?.fields ?? [])
+            .filter(field => field.isUpdatedAt && payload[field.name] != null)
+            .map(field => field.name);
+        if (names.length === 0) return;
+
+        const stored = await entityModel.findFirst({ where: { id } }) as Record<string, unknown> | null;
+
+        for (const name of names) {
+            const current = stored?.[name];
+            if (current instanceof Date && new Date(payload[name] as Date | string).getTime() === current.getTime()) {
+                delete payload[name];
+            }
+        }
+    }
+
+    /**
+     * Warns once per class when a property declared without `declare` has become a class field.
+     * The field hides the accessor of `@Property()` and discards what the constructor assigned.
+     */
+    private warnShadowedProperties(): void {
+        const constructor = this.constructor as { name: string; _decoratedProperties?: Set<string> };
+        if (warnedClasses.has(constructor)) return;
+
+        const shadowed = [...(constructor._decoratedProperties ?? [])]
+            .filter(name => Object.prototype.hasOwnProperty.call(this, name));
+        if (shadowed.length === 0) return;
+
+        warnedClasses.add(constructor);
+        console.warn(
+            `Class "${constructor.name}" has class fields that hide @Property() accessors: ${shadowed.join(", ")}. ` +
+            "Values passed to the constructor are lost. Write these properties with `declare`."
+        );
     }
 
     public static async updateManyById<TModel extends object>(
@@ -709,10 +762,12 @@ export default abstract class BaseEntity<
     }
 
     toJson(): string {
+        this.warnShadowedProperties();
         return JSON.stringify(BaseEntityHelpers.sanitizeKeysRecursive(this), null, 2);
     }
 
     toObject(): TModel {
+        this.warnShadowedProperties();
         return BaseEntityHelpers.sanitizeKeysRecursive(this) as TModel;
     }
 
