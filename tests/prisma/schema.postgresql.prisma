@@ -133,3 +133,10 @@ model TaskItem {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 }
+
+// Model with a string primary key
+model Token {
+  id        String    @id @default(uuid())
+  label     String
+  expiresAt DateTime?
+}

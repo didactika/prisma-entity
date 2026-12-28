@@ -789,22 +789,42 @@ export default class ModelUtils {
             return 'implicit';
         }
 
-        // Check if the target model is a join table
-        // A join table typically has:
-        // 1. Two or more relation fields (foreign keys to other models)
-        // 2. Composite primary key or unique constraint on the foreign keys
-        const relationFields = targetModel.fields.filter(
-            (f) => f.kind === 'object' && !f.isList
-        );
-
-        // If the target model has 2+ relation fields, it's likely a join table (explicit)
-        // If it has 0-1 relation fields, it's the actual target entity (implicit)
-        const relationType = relationFields.length >= 2 ? 'explicit' : 'implicit';
+        const relationType = this.isJoinModel(targetModel as PrismaRuntimeModel, field.relationName)
+            ? 'explicit'
+            : 'implicit';
 
         // Cache the result
         cached.relationTypes.set(cacheKey, relationType);
 
         return relationType;
+    }
+
+    /**
+     * Whether a model joins the two ends of a many-to-many relation: its id or one of its unique
+     * keys is made of foreign keys, both of the relation back to the source and of another one
+     *
+     * @param model - Model on the other side of the list relation
+     * @param relationName - Name of the list relation on the source model
+     */
+    private static isJoinModel(model: PrismaRuntimeModel, relationName?: string): boolean {
+        const relations = model.fields.filter(
+            (f) => f.kind === 'object' && !f.isList && f.relationFromFields?.length
+        );
+        const source = relations.find((f) => f.relationName === relationName);
+        if (!source) return false;
+
+        const foreignKeys = new Set(relations.flatMap((f) => f.relationFromFields!));
+        const keys = [
+            model.primaryKey?.fields ?? [],
+            ...(model.uniqueFields ?? []),
+            ...(model.uniqueIndexes ?? []).map((index) => index.fields),
+        ];
+
+        return keys.some((key) =>
+            key.every((column) => foreignKeys.has(column)) &&
+            source.relationFromFields!.some((column) => key.includes(column)) &&
+            relations.some((f) => f !== source && f.relationFromFields!.some((column) => key.includes(column)))
+        );
     }
 
     /**

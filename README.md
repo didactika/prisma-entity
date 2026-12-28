@@ -42,7 +42,7 @@ pnpm add @didactika/prisma-entity
 ```
 
 **Requirements:**
-- Node.js >= 16
+- Node.js >= 18.18
 - Prisma Client >= 4.0.0
 
 ---

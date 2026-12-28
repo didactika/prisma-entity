@@ -9,7 +9,7 @@ import BaseEntityQuery from "./base-entity-query";
 import BaseEntityHelpers from "./base-entity-helpers";
 import { EntityPrismaModel } from "./structures/interfaces/entity.interface";
 import type { UpsertManyHooks } from "./config";
-import type { TransactionClient } from "./transaction-context";
+import { runWithTransactionClient, type TransactionClient } from "./transaction-context";
 import { resolveModel } from "./utils/transaction-utils";
 
 interface BaseEntityCtor<TModel extends object> {
@@ -297,12 +297,12 @@ export default abstract class BaseEntity<
         const entityModel = resolveModel(this.model, options?.tx);
         const getModelInformation = () => this.getModelInformation();
 
-        return BaseEntityBatch.createMany<TModel>(
+        return runWithTransactionClient(options?.tx, () => BaseEntityBatch.createMany<TModel>(
             entityModel,
             getModelInformation,
             items,
             options
-        );
+        ));
     }
 
     /**
@@ -508,13 +508,13 @@ export default abstract class BaseEntity<
             opts?: { parallel?: boolean; concurrency?: number }
         ) => this.updateManyById(dataList, opts);
 
-        return BaseEntityBatch.upsertMany<TModel>(
+        return runWithTransactionClient(options?.tx, () => BaseEntityBatch.upsertMany<TModel>(
             entityModel,
             getModelInformation,
             updateManyByIdFn,
             items,
             options
-        );
+        ));
     }
 
     /**
@@ -615,14 +615,14 @@ export default abstract class BaseEntity<
         const entityModel = resolveModel(this.model, options?.tx);
         const getModelInformation = () => this.getModelInformation();
 
-        return BaseEntityBatch.updateManyById(
+        return runWithTransactionClient(options?.tx, () => BaseEntityBatch.updateManyById(
             entityModel,
             getModelInformation,
             BaseEntityHelpers.buildUpdateQuery.bind(BaseEntityHelpers),
             BaseEntityHelpers.prepareUpdateList.bind(BaseEntityHelpers),
             dataList,
             options
-        );
+        ));
     }
 
     /**

@@ -3,6 +3,7 @@ import { getPrismaInstance } from "./config";
 import { getDatabaseProviderCached, quoteIdentifier, type DatabaseProvider } from "./utils/database-utils";
 import { getOptimalBatchSize, processBatches } from "./utils/batch-utils";
 import { logError, withErrorHandling } from "./utils/error-utils";
+import { isInTransaction } from "./transaction-context";
 import { isNonEmptyArray } from "./utils/validation-utils";
 import BaseEntityHelpers from "./base-entity-helpers";
 import ModelUtils from "./model-utils";
@@ -60,6 +61,16 @@ export function getUpsertMetadata(modelName: string, modelInfo: ModelInfo): Upse
         throw new Error(`No unique constraints found for model ${modelName}. Cannot perform upsert.`);
     }
     const uniqueFieldNames = new Set(uniqueConstraints[0]);
+    const scalarFieldNames = new Set(
+        modelInfo.fields
+            .filter(field => field.kind === 'scalar' || field.kind === 'enum')
+            .map(field => field.name)
+    );
+    for (const fieldName of uniqueFieldNames) {
+        if (!scalarFieldNames.has(fieldName)) {
+            throw new Error(`Unknown field "${fieldName}" in a unique constraint of model "${modelName}".`);
+        }
+    }
 
     const allColumns: UpsertColumnMeta[] = [];
     const jsonFields = new Set<string>();
@@ -127,6 +138,11 @@ function q(identifier: string, prisma: PrismaClient): string {
     return quoteIdentifier(identifier, prisma);
 }
 
+/** Quotes a SQL Server identifier with square brackets */
+function bracket(identifier: string): string {
+    return `[${identifier.replace(/]/g, ']]')}]`;
+}
+
 /**
  * Determines which columns from the item should be included in the INSERT.
  * Always includes: unique conflict columns, updatedAt/createdAt (since Prisma handles
@@ -164,7 +180,7 @@ function nowExpression(provider: DatabaseProvider): string {
     switch (provider) {
         case 'mysql': return 'NOW(3)';
         case 'postgresql': return 'NOW()';
-        case 'sqlite': return "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+        case 'sqlite': return String(Date.now());
         case 'sqlserver': return 'GETDATE()';
         default: return 'NOW()';
     }
@@ -412,7 +428,7 @@ export function buildSQLiteUpsert(
     for (const col of updatable) {
         const qCol = q(col.dbName, prisma);
         if (col.isUpdatedAt) {
-            setClauses.push(`${qCol} = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`);
+            setClauses.push(`${qCol} = ${nowExpression('sqlite')}`);
         } else {
             setClauses.push(`${qCol} = excluded.${qCol}`);
         }
@@ -450,7 +466,7 @@ export function buildSQLServerUpsert(
     const insertCols = getInsertableColumns(meta, items);
     const { updatable, comparable } = getEffectiveColumns(meta, insertCols);
 
-    const sourceColList = insertCols.map(c => `[${c.dbName}]`).join(', ');
+    const sourceColList = insertCols.map(c => bracket(c.dbName)).join(', ');
 
     const valueRows = items.map(item => {
         const vals = insertCols.map(col =>
@@ -461,7 +477,7 @@ export function buildSQLServerUpsert(
 
     // ON clause for matching
     const onConditions = meta.uniqueConflictColumns
-        .map(c => `target.[${c.dbName}] = source.[${c.dbName}]`)
+        .map(c => `target.${bracket(c.dbName)} = source.${bracket(c.dbName)}`)
         .join(' AND ');
 
     // WHEN MATCHED with change detection using EXCEPT
@@ -469,15 +485,15 @@ export function buildSQLServerUpsert(
     if (updatable.length > 0) {
         const updateSets = updatable.map(col => {
             if (col.isUpdatedAt) {
-                return `target.[${col.dbName}] = GETDATE()`;
+                return `target.${bracket(col.dbName)} = GETDATE()`;
             }
-            return `target.[${col.dbName}] = source.[${col.dbName}]`;
+            return `target.${bracket(col.dbName)} = source.${bracket(col.dbName)}`;
         });
 
         let changeDetection = '';
         if (comparable.length > 0) {
-            const targetCols = comparable.map(c => `target.[${c.dbName}]`).join(', ');
-            const sourceCols = comparable.map(c => `source.[${c.dbName}]`).join(', ');
+            const targetCols = comparable.map(c => `target.${bracket(c.dbName)}`).join(', ');
+            const sourceCols = comparable.map(c => `source.${bracket(c.dbName)}`).join(', ');
             changeDetection = ` AND EXISTS (SELECT ${targetCols} EXCEPT SELECT ${sourceCols})`;
         }
 
@@ -486,8 +502,8 @@ export function buildSQLServerUpsert(
 
     // WHEN NOT MATCHED
     const insertColsForMerge = insertCols.filter(c => !c.isId || !c.hasDefault);
-    const notMatchedCols = insertColsForMerge.map(c => `[${c.dbName}]`).join(', ');
-    const notMatchedVals = insertColsForMerge.map(c => `source.[${c.dbName}]`).join(', ');
+    const notMatchedCols = insertColsForMerge.map(c => bracket(c.dbName)).join(', ');
+    const notMatchedVals = insertColsForMerge.map(c => `source.${bracket(c.dbName)}`).join(', ');
     const notMatchedClause = `WHEN NOT MATCHED THEN\n  INSERT (${notMatchedCols}) VALUES (${notMatchedVals})`;
 
     // OUTPUT
@@ -495,12 +511,12 @@ export function buildSQLServerUpsert(
     const idName = idCol ? idCol.dbName : 'id';
 
     return [
-        `MERGE INTO [${meta.tableName}] AS target`,
+        `MERGE INTO ${bracket(meta.tableName)} AS target`,
         `USING (VALUES ${valueRows.join(', ')}) AS source (${sourceColList})`,
         `ON ${onConditions}`,
         matchedClause,
         notMatchedClause,
-        `OUTPUT $action, inserted.[${idName}];`
+        `OUTPUT $action, inserted.${bracket(idName)};`
     ].filter(Boolean).join('\n');
 }
 
@@ -794,7 +810,7 @@ export async function executeMassivePostgresUpsert(
         return `${q(col.dbName, prisma)} = s.${q(col.dbName, prisma)}`;
     }).join(', ');
 
-    return await prisma.$transaction(async (tx: any) => {
+    const upsertThroughStaging = async (tx: any): Promise<UpsertDetailedResult> => {
         let tempTableCreated = false;
 
         try {
@@ -906,7 +922,13 @@ export async function executeMassivePostgresUpsert(
                 }
             }
         }
-    }, {
+    };
+
+    if (typeof prisma.$transaction !== 'function') {
+        return upsertThroughStaging(prisma);
+    }
+
+    return await prisma.$transaction(upsertThroughStaging, {
         timeout: 300000
     });
 }
@@ -980,6 +1002,8 @@ export async function executeRawUpsertBatch(
     if (!isNonEmptyArray(items)) {
         return { created: 0, updated: 0, unchanged: 0 };
     }
+
+    BaseEntityHelpers.assertKnownFields(items, modelInfo);
 
     const prisma = resolvePrismaForRaw() as unknown as PrismaClient;
     const provider = getDatabaseProviderCached(getPrismaInstance());
@@ -1056,7 +1080,7 @@ export async function executeRawUpsertBatch(
             { failedCount: allBatchErrors.length }
         );
 
-        if (allBatchResults.length === 0) {
+        if (allBatchResults.length === 0 || isInTransaction()) {
             throw allBatchErrors[0].error;
         }
     }

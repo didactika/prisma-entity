@@ -6,13 +6,20 @@ import { isNonEmptyArray } from "./utils/validation-utils";
 import { logError } from "./utils/error-utils";
 import { executeWithOrBatching, deduplicateResults } from "./query-utils";
 import { executeInParallel } from "./utils/parallel-utils";
-import { isParallelEnabled } from "./config";
+import { getPrismaInstance, isParallelEnabled, isPrismaConfigured } from "./config";
+import { getDatabaseProviderCached, type DatabaseProvider } from "./utils/database-utils";
 import { EntityPrismaModel } from "./structures/interfaces/entity.interface";
 import { shouldDisableParallel } from "./utils/transaction-utils";
 
 type ModelInfo = ReturnType<typeof ModelUtils.getModelInformationCached>;
 
 const CHUNK_SIZE = 10000;
+
+/** Values a negated list may hold on providers that accept fewer parameters than a chunk */
+const NEGATED_CHUNK_SIZES: Partial<Record<DatabaseProvider, number>> = {
+    sqlite: 900,
+    sqlserver: 2000
+};
 
 /**
  * BaseEntityQuery - Helper class for query operations.
@@ -79,11 +86,16 @@ export default class BaseEntityQuery {
 
         // A condition carrying more values than the database can take in a single IN list is
         // split into one query per chunk, and the results merged.
-        const chunkedSearches = options.search
-            ? SearchResolver.chunkLargeLists(options.search, CHUNK_SIZE)
+        const chunkPlan = options.search && isPrismaConfigured()
+            ? SearchResolver.planChunks(
+                options.search,
+                CHUNK_SIZE,
+                NEGATED_CHUNK_SIZES[getDatabaseProviderCached(getPrismaInstance())] ?? CHUNK_SIZE,
+                modelInfo
+            )
             : null;
 
-        if (chunkedSearches === null) {
+        if (chunkPlan === null) {
             let whereClause: Record<string, unknown> = whereClauseBase;
             if (options.search) {
                 whereClause = SearchUtils.applySearchFilter(
@@ -160,7 +172,7 @@ export default class BaseEntityQuery {
 
             return data;
         } else {
-            const chunkWhereClauses = chunkedSearches.map(
+            const chunkWhereClauses = chunkPlan.searches.map(
                 chunkSearch =>
                     SearchUtils.applySearchFilter(
                         whereClauseBase,
@@ -175,46 +187,85 @@ export default class BaseEntityQuery {
                 chunkWhereClauses.length > 1 &&
                 !shouldDisableParallel();
 
-            let allResults: TModel[][];
+            let combined: TModel[];
 
-            if (useParallel) {
-                const operations = chunkWhereClauses.map(
-                    whereClause => () => entityModel.findMany({ where: whereClause, include })
-                );
-
-                const result = await executeInParallel(operations, {
-                    concurrency: options.concurrency,
-                    rateLimit: options.rateLimit
-                });
-
-                allResults = result.results as TModel[][];
-
-                if (result.errors.length > 0) {
-                    logError(
-                        "findByFilter - parallel chunks",
-                        new Error(`${result.errors.length} chunks failed`),
-                        { failedCount: result.errors.length }
-                    );
+            if (chunkPlan.combination === "intersection") {
+                let kept: TModel[] | undefined;
+                for (const whereClause of chunkWhereClauses) {
+                    const rows = (await entityModel.findMany({ where: whereClause, include })) as TModel[];
+                    kept = kept ? BaseEntityQuery.intersectResults(kept, rows) : rows;
                 }
+                combined = kept ?? [];
             } else {
-                const queryPromises = chunkWhereClauses.map(
-                    whereClause => entityModel.findMany({ where: whereClause, include })
-                );
+                let allResults: TModel[][];
 
-                allResults = (await Promise.all(queryPromises)) as TModel[][];
+                if (useParallel) {
+                    const operations = chunkWhereClauses.map(
+                        whereClause => () => entityModel.findMany({ where: whereClause, include })
+                    );
+
+                    const result = await executeInParallel(operations, {
+                        concurrency: options.concurrency,
+                        rateLimit: options.rateLimit
+                    });
+
+                    if (result.errors.length > 0) {
+                        logError(
+                            "findByFilter - parallel chunks",
+                            new Error(`${result.errors.length} chunks failed`),
+                            { failedCount: result.errors.length }
+                        );
+                        throw result.errors[0].error;
+                    }
+
+                    allResults = result.results as TModel[][];
+                } else {
+                    const queryPromises = chunkWhereClauses.map(
+                        whereClause => entityModel.findMany({ where: whereClause, include })
+                    );
+
+                    allResults = (await Promise.all(queryPromises)) as TModel[][];
+                }
+
+                combined = deduplicateResults(
+                    ([] as TModel[]).concat(...allResults) as (TModel & { id: unknown })[]
+                ) as TModel[];
             }
 
-            const flattened = ([] as TModel[]).concat(...allResults);
-            const deduplicated = deduplicateResults(
-                flattened as (TModel & { id: unknown })[]
-            ) as TModel[];
+            const sorted = BaseEntityQuery.sortResults(combined, options.orderBy);
 
-            const finalResults = BaseEntityQuery.sortResults(deduplicated, options.orderBy);
+            const take: number | undefined = options.pagination?.take;
+            const skip: number | undefined = options.pagination?.skip;
+            const start = skip ?? 0;
+            const data = take !== undefined || skip !== undefined
+                ? sorted.slice(start, take !== undefined ? start + take : undefined)
+                : sorted;
 
-            if (options.onlyOne) return finalResults[0] ?? null;
+            if (options.onlyOne) return data[0] ?? null;
 
-            return finalResults;
+            if (take && skip !== undefined && options.pagination) {
+                const { page, pageSize } = options.pagination;
+                return {
+                    total: sorted.length,
+                    page,
+                    pageSize,
+                    data
+                } as FindByFilterOptions.PaginatedResponse<TModel>;
+            }
+
+            return data;
         }
+    }
+
+    /**
+     * Keeps the records of the first set that are also in the second, in their order
+     */
+    private static intersectResults<TModel extends object>(kept: TModel[], rows: TModel[]): TModel[] {
+        const keyOf = (record: TModel): unknown =>
+            (record as Record<string, unknown>).id ?? JSON.stringify(record);
+        const keys = new Set(rows.map(keyOf));
+
+        return kept.filter(record => keys.has(keyOf(record)));
     }
 
     /**
@@ -259,6 +310,7 @@ export default class BaseEntityQuery {
      * @param filter - Filter criteria
      * @param options - Query options (search)
      * @returns Promise<number> - The number of deleted records
+     * @throws Error if a filter or search value is `undefined` or cannot narrow the query
      */
     public static async deleteByFilter<TModel extends object>(
         entityModel: EntityPrismaModel<TModel>,
@@ -295,6 +347,7 @@ export default class BaseEntityQuery {
      * @remarks
      * Maps to Prisma's `updateMany`, so `data` may only set scalar fields and foreign keys — not
      * nested relation writes. An empty payload updates nothing and returns 0 without a query.
+     * A filter or search value that is `undefined` or cannot narrow the query makes the call throw.
      */
     public static async updateByFilter<TModel extends object>(
         entityModel: EntityPrismaModel<TModel>,
@@ -344,16 +397,12 @@ export default class BaseEntityQuery {
             });
         }
 
-        let whereClause = SearchUtils.applyDefaultFilters(
-            filter,
+        let whereClause = SearchUtils.applyStrictFilters(
+            filter as Record<string, unknown>,
             modelInfo
         ) as Record<string, unknown>;
-        if (options?.search) {
-            whereClause = SearchUtils.applySearchFilter(
-                whereClause,
-                options.search,
-                modelInfo
-            ) as Record<string, unknown>;
+        if (options?.search !== undefined) {
+            whereClause = SearchResolver.mergeStrict(whereClause, options.search, modelInfo);
         }
 
         return whereClause;
