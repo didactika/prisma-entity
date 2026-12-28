@@ -13,7 +13,7 @@ import {
 import { getDatabaseProviderCached, quoteIdentifier } from "./utils/database-utils";
 import { isNonEmptyArray } from "./utils/validation-utils";
 import { getOptimalBatchSize, processBatches } from "./utils/batch-utils";
-import { logError, handleUniqueConstraintError, withErrorHandling } from "./utils/error-utils";
+import { logError, handleUniqueConstraintError, isUniqueConstraintError, withErrorHandling } from "./utils/error-utils";
 import { executeWithOrBatching } from "./query-utils";
 import { hasChanges as compareHasChanges } from "./utils/comparison-utils";
 import BaseEntityHelpers from "./base-entity-helpers";
@@ -25,6 +25,7 @@ import {
     type UpsertDetailedResult
 } from "./upsert-utils";
 import { shouldDisableParallel, resolvePrismaForRaw } from "./utils/transaction-utils";
+import { isInTransaction } from "./transaction-context";
 
 type ModelInfo = ReturnType<typeof ModelUtils.getModelInformationCached>;
 type EntityId = number | string;
@@ -210,9 +211,18 @@ export default class BaseEntityBatch {
                         },
                         "createMany batch"
                     );
-                } else {
+                }
+
+                try {
                     const createResult = await entityModel.createMany(createOptions);
                     return createResult.count;
+                } catch (error) {
+                    const canSkip = !supportsSkipDuplicates
+                        && isUniqueConstraintError(error as Error)
+                        && (skipDuplicates || !isInTransaction());
+                    if (!canSkip) throw error;
+
+                    return await this.createSkippingDuplicates(entityModel, batch);
                 }
             },
             {
@@ -229,6 +239,10 @@ export default class BaseEntityBatch {
                 new Error(`${result.errors.length} batches failed`),
                 { failedCount: result.errors.length }
             );
+
+            if (isInTransaction()) {
+                throw result.errors[0].error;
+            }
         }
 
         if (handleRelations && relations.size > 0 && totalCreated > 0) {
@@ -352,12 +366,39 @@ export default class BaseEntityBatch {
                             error as Error,
                             { modelName: entityModel.name }
                         );
+                        if (isInTransaction()) throw error;
                     }
                 }
             }
         }
 
         return totalCreated;
+    }
+
+    /**
+     * Creates the records one by one, leaving out those that collide with a unique constraint.
+     * Stands in for `skipDuplicates` on providers that lack it.
+     *
+     * @returns The number of records created
+     */
+    private static async createSkippingDuplicates<TModel extends object>(
+        entityModel: EntityPrismaModel<TModel>,
+        batch: Record<string, unknown>[]
+    ): Promise<number> {
+        let created = 0;
+
+        for (const data of batch) {
+            try {
+                await entityModel.create({ data });
+                created++;
+            } catch (error) {
+                if (isUniqueConstraintError(error as Error)) continue;
+                if (isInTransaction()) throw error;
+                logError("createMany - individual create", error as Error);
+            }
+        }
+
+        return created;
     }
 
     /**
@@ -421,10 +462,26 @@ export default class BaseEntityBatch {
                     relationTypes: new Map<string, "explicit" | "implicit">()
                 };
 
-        const normalizedItems = itemsToProcess.map(item => {
-            const clean = BaseEntityHelpers.sanitizeKeysRecursive(item);
-            const processed = DataUtils.processRelations(clean, modelInfo);
-            return DataUtils.normalizeRelationsToFK(processed, keyTransformTemplate);
+        const prisma = resolvePrismaForRaw() as unknown as PrismaClient;
+        const provider = getDatabaseProviderCached(getPrismaInstance());
+        const config = getConfig();
+        const resolvedUseRawQuery = options?.useRawQuery ?? config.upsertManyUseRawQuery ?? true;
+
+        const cleanItems: Record<string, unknown>[] = itemsToProcess.map(
+            item => BaseEntityHelpers.sanitizeKeysRecursive(item)
+        );
+        const writesRawSql = provider !== "mongodb" && resolvedUseRawQuery;
+        if (writesRawSql) {
+            BaseEntityHelpers.assertKnownFields(cleanItems, modelInfo);
+        }
+
+        const normalizedItems = cleanItems.map(item => {
+            const processed = DataUtils.processRelations(item, modelInfo);
+            const normalized = DataUtils.normalizeRelationsToFK(processed, keyTransformTemplate);
+            if (!writesRawSql || !modelInfo?.fields?.length) return normalized;
+
+            const fieldNames = new Set(modelInfo.fields.map(field => field.name));
+            return Object.fromEntries(Object.entries(normalized).filter(([key]) => fieldNames.has(key)));
         });
 
         const hasSparseShape = (() => {
@@ -445,11 +502,6 @@ export default class BaseEntityBatch {
 
             return false;
         })();
-
-        const prisma = resolvePrismaForRaw() as unknown as PrismaClient;
-        const provider = getDatabaseProviderCached(getPrismaInstance());
-        const config = getConfig();
-        const resolvedUseRawQuery = options?.useRawQuery ?? config.upsertManyUseRawQuery ?? true;
 
         if (provider === 'postgresql' && modelInfo && resolvedUseRawQuery && !hasSparseShape) {
             const beforeHookPayload: UpsertManyBeforeHookPayload = {
@@ -786,6 +838,7 @@ export default class BaseEntityBatch {
                 }
             } catch (error) {
                 logError("upsertMany - fetch IDs for M2M", error as Error);
+                if (isInTransaction()) throw error;
             }
         }
 
@@ -828,6 +881,7 @@ export default class BaseEntityBatch {
                 }
             } catch (error) {
                 logError("upsertMany - apply relations", error as Error);
+                if (isInTransaction()) throw error;
             }
         }
     }
@@ -954,9 +1008,12 @@ export default class BaseEntityBatch {
                     fieldMap.set(String((field as any).name), String((field as any).dbName || (field as any).name));
                 }
 
+                const relationFields = BaseEntityHelpers.getRelationFieldNames(modelInfo);
                 const selectableFields = new Set<string>(['id']);
                 for (const item of items) {
-                    for (const key of Object.keys(item)) selectableFields.add(key);
+                    for (const key of Object.keys(item)) {
+                        if (!relationFields.has(key)) selectableFields.add(key);
+                    }
                 }
                 for (const constraint of uniqueConstraints) {
                     for (const field of constraint) selectableFields.add(field);
@@ -985,6 +1042,7 @@ export default class BaseEntityBatch {
                     : [];
             } catch (error) {
                 logError("upsertMany - fetch existing for missing-required update-only", error as Error);
+                if (isInTransaction()) throw error;
                 for (const item of keyToItem.values()) {
                     unresolved.push(item);
                 }
@@ -1040,12 +1098,13 @@ export default class BaseEntityBatch {
             }
             const tableName = quoteIdentifier((modelInfo as any).dbName || (modelInfo as any).name, prisma);
             const qId = quoteIdentifier('id', prisma);
+            const relationFields = BaseEntityHelpers.getRelationFieldNames(modelInfo);
 
             try {
                 for (const row of toUpdate) {
                     const setClauses: string[] = [];
                     for (const [field, value] of Object.entries(row.data)) {
-                        if (field === 'id' || value === undefined) continue;
+                        if (field === 'id' || value === undefined || relationFields.has(field)) continue;
                         const dbName = fieldMap.get(field) || field;
                         const escaped = BaseEntityHelpers.escapeValue(value, prisma, false);
                         setClauses.push(`${quoteIdentifier(dbName, prisma)} = ${escaped}`);
@@ -1069,6 +1128,7 @@ export default class BaseEntityBatch {
                 }
             } catch (error) {
                 logError("upsertMany - raw update existing missing-required items", error as Error);
+                if (isInTransaction()) throw error;
                 for (const updateItem of toUpdate) {
                     unresolved.push(updateItem.data);
                 }
@@ -1341,6 +1401,7 @@ export default class BaseEntityBatch {
         const dedupMap = new Map<string, { index: number; item: Record<string, unknown> }>();
         for (let i = 0; i < normalizedItems.length; i++) {
             const item = normalizedItems[i];
+            dedupMap.set(`__row_${i}`, { index: i, item });
             for (const constraint of uniqueConstraints) {
                 let hasAll = true;
                 const keyParts: string[] = [];
@@ -1354,6 +1415,7 @@ export default class BaseEntityBatch {
                     }
                 }
                 if (hasAll && keyParts.length > 0) {
+                    dedupMap.delete(`__row_${i}`);
                     dedupMap.set(keyParts.join('|'), { index: i, item });
                     break;
                 }
@@ -1608,6 +1670,10 @@ export default class BaseEntityBatch {
 
         const formattedList = prepareUpdateListFn(dataList, modelInfo);
 
+        if (provider !== "mongodb") {
+            BaseEntityHelpers.assertKnownFields(formattedList, modelInfo);
+        }
+
         if (provider === "mongodb") {
             return await this.updateManyByIdMongoDB(formattedList, entityModel, prisma);
         }
@@ -1646,6 +1712,10 @@ export default class BaseEntityBatch {
                 new Error(`${result.errors.length} batches failed`),
                 { failedCount: result.errors.length }
             );
+
+            if (isInTransaction()) {
+                throw result.errors[0].error;
+            }
         }
 
         return totalUpdated;
@@ -1714,6 +1784,7 @@ export default class BaseEntityBatch {
                             itemError as Error,
                             { recordId: id }
                         );
+                        if (isInTransaction()) throw itemError;
                     }
                 }
             }

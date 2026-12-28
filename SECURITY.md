@@ -17,7 +17,7 @@ called out explicitly in the advisory and the release notes.
 | 0.x     | —       | No |
 
 When a new major version is released, the oldest currently-supported major stops
-receiving fixes. `npm install prisma-entity-framework` always resolves to the highest
+receiving fixes. `npm install @didactika/prisma-entity` always resolves to the highest
 supported version; installing a specific `2.x` release still works but will not receive
 further updates once 2.x support ends.
 

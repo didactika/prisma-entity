@@ -2,6 +2,12 @@ import {FindByFilterOptions} from "./structures/types/search.types";
 import ConditionUtils from "./condition-utils";
 import ObjectUtils from "./object-utils";
 import { getPrismaInstance } from "./config";
+import { isApplicableValue } from "./utils/validation-utils";
+
+/** Keys that mark an object as a Prisma operator, which a further path cannot be merged into */
+const OPERATOR_KEYS = new Set([
+    "equals", "not", "contains", "startsWith", "endsWith", "in", "notIn", "gte", "lte", "hasSome", "hasEvery"
+]);
 
 /**
  * SearchBuilder class for constructing complex search filters
@@ -42,6 +48,121 @@ export default class SearchBuilder {
         if (options.listSearch) this.apply(filter, options.listSearch, ConditionUtils.list, modelInfo);
 
         return filter;
+    }
+
+    /**
+     * Like {@link build}, for operations that write: no condition of the search or of the base
+     * filter is ever pruned, overwritten or removed
+     *
+     * @remarks
+     * Conditions on a path already taken are added under `AND`, and every `or` condition goes
+     * into one `OR` that is itself required. A condition with `includeNull` outside an `or`
+     * group narrows on its own.
+     *
+     * @param baseFilter - The base filter object to extend
+     * @param options - Search options containing string, range, and list searches
+     * @param modelInfo - Optional Prisma model information for relation detection
+     * @throws Error if any part of the search would be left out of the query
+     * @internal
+     */
+    public static buildStrict(
+        baseFilter: Record<string, any>,
+        options: FindByFilterOptions.SearchOptions,
+        modelInfo?: any
+    ): Record<string, any> {
+        this.assertApplicable(options);
+
+        const filter = { ...baseFilter };
+        const required: Record<string, any>[] = [];
+        const alternatives: Record<string, any>[] = [];
+
+        const searches: Array<{ option: any; condition: any }> = [
+            ...(options.stringSearch ?? []).map(option => ({ option, condition: ConditionUtils.string(option) })),
+            ...(options.rangeSearch ?? []).map(option => ({ option, condition: ConditionUtils.range(option) })),
+            ...(options.listSearch ?? []).map(option => ({ option, condition: ConditionUtils.list(option) }))
+        ];
+
+        for (const { option, condition } of searches) {
+            const isRange = "gte" in condition || "lte" in condition;
+            const includeNull = option.includeNull ?? false;
+
+            for (const path of option.keys as string[]) {
+                const value = this.buildConditionWithNullExclusion(path, condition, isRange, includeNull, modelInfo);
+                const clause = () => ObjectUtils.buildWithRelations(path, value, modelInfo);
+                const nullClause = () => ObjectUtils.buildWithRelations(path, { equals: null }, modelInfo);
+
+                if (option.grouping === "or") {
+                    alternatives.push(clause(), ...(includeNull ? [nullClause()] : []));
+                } else if (includeNull) {
+                    required.push({ OR: [clause(), nullClause()] });
+                } else if (this.isPathFree(filter, path)) {
+                    ObjectUtils.assign(filter, path, value, modelInfo);
+                } else {
+                    required.push(clause());
+                }
+            }
+        }
+
+        if (alternatives.length > 0) required.push({ OR: alternatives });
+        if (required.length > 0) filter.AND = required;
+
+        return filter;
+    }
+
+    /**
+     * Rejects search options of which some part would not reach the query
+     * @private
+     */
+    private static assertApplicable(options: FindByFilterOptions.SearchOptions): void {
+        const reject = (detail: string): never => {
+            throw new Error(`Invalid search ${detail}: it would be left out of the query.`);
+        };
+
+        if (!options || typeof options !== "object") reject("options");
+
+        const lists = Object.entries(options).filter(([name]) => name !== "grouping");
+        if (lists.length === 0) reject("options");
+
+        for (const [name, list] of lists) {
+            if (!["stringSearch", "rangeSearch", "listSearch"].includes(name)) reject(`option "${name}"`);
+            if (!Array.isArray(list) || list.length === 0) reject(`option "${name}"`);
+
+            for (const option of list as any[]) {
+                const keys: unknown = option?.keys;
+                if (!Array.isArray(keys) || keys.length === 0 || keys.some(key => typeof key !== "string" || !key.trim())) {
+                    reject(`keys in "${name}"`);
+                }
+
+                const bounds = ["min", "max"].filter(bound => bound in option);
+                const usable = name === "stringSearch"
+                    ? isApplicableValue(option.value)
+                    : name === "listSearch"
+                        ? Array.isArray(option.values) && isApplicableValue(option.values)
+                        : bounds.length > 0 && bounds.every(bound => isApplicableValue(option[bound]));
+
+                if (!usable) reject(`value for "${option.keys.join(", ")}"`);
+            }
+        }
+    }
+
+    /**
+     * Whether a condition can be assigned at `path` without replacing or altering another one
+     * @private
+     */
+    private static isPathFree(filter: Record<string, any>, path: string): boolean {
+        const keys = path.split(".");
+        let current = filter;
+
+        for (let index = 0; index < keys.length; index++) {
+            if (!(keys[index] in current)) return true;
+            if (index === keys.length - 1) return false;
+
+            const entry = current[keys[index]];
+            current = entry.is ?? entry.some ?? entry;
+            if (Object.keys(current).some(key => OPERATOR_KEYS.has(key))) return false;
+        }
+
+        return false;
     }
 
     /**
