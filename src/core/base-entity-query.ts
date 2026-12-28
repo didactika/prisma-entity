@@ -1,17 +1,26 @@
 import { FindByFilterOptions } from "./structures/types/search.types";
 import ModelUtils from "./model-utils";
 import SearchUtils from "./search-utils";
+import SearchBuilder from "./search-builder";
+import ObjectUtils from "./object-utils";
+import { getDatabaseProviderCached, type DatabaseProvider } from "./utils/database-utils";
 import { isNonEmptyArray } from "./utils/validation-utils";
 import { logError } from "./utils/error-utils";
 import { executeWithOrBatching, deduplicateResults } from "./query-utils";
 import { executeInParallel } from "./utils/parallel-utils";
-import { isParallelEnabled } from "./config";
+import { getPrismaInstance, isParallelEnabled, isPrismaConfigured } from "./config";
 import { EntityPrismaModel } from "./structures/interfaces/entity.interface";
 import { shouldDisableParallel } from "./utils/transaction-utils";
 
 type ModelInfo = ReturnType<typeof ModelUtils.getModelInformationCached>;
 
 const CHUNK_SIZE = 10000;
+
+/** Values a `NOT_IN` list may hold on providers that accept fewer parameters than a chunk */
+const NEGATED_CHUNK_SIZES: Partial<Record<DatabaseProvider, number>> = {
+    sqlite: 900,
+    sqlserver: 2000
+};
 
 /**
  * BaseEntityQuery - Helper class for query operations.
@@ -95,12 +104,9 @@ export default class BaseEntityQuery {
             ) as Record<string, unknown>;
         }
 
-        const listSearch = options.search?.listSearch || [];
-        const longIndex = listSearch.findIndex(
-            ls => Array.isArray(ls.values) && ls.values.length > CHUNK_SIZE
-        );
+        const chunkPlan = BaseEntityQuery.planChunks(options.search, modelInfo);
 
-        if (longIndex === -1) {
+        if (chunkPlan === null) {
             let whereClause: Record<string, unknown> = whereClauseBase;
             if (options.search) {
                 whereClause = SearchUtils.applySearchFilter(
@@ -177,75 +183,152 @@ export default class BaseEntityQuery {
 
             return data;
         } else {
-            const longValues = listSearch[longIndex].values;
-            const chunks: unknown[][] = [];
-            for (let i = 0; i < longValues.length; i += CHUNK_SIZE) {
-                chunks.push(longValues.slice(i, i + CHUNK_SIZE));
-            }
+            const chunkWhereClauses = chunkPlan.searches.map(
+                chunkSearch =>
+                    SearchUtils.applySearchFilter(
+                        whereClauseBase,
+                        chunkSearch,
+                        modelInfo
+                    ) as Record<string, unknown>
+            );
 
             const useParallel =
-                options.parallel !== false && isParallelEnabled() && chunks.length > 1 && !shouldDisableParallel();
+                options.parallel !== false &&
+                isParallelEnabled() &&
+                chunkWhereClauses.length > 1 &&
+                !shouldDisableParallel();
 
-            let allResults: TModel[][];
+            let combined: TModel[];
 
-            if (useParallel) {
-                const operations = chunks.map(chunkValues => () => {
-                    const searchClone = options.search
-                        ? JSON.parse(JSON.stringify(options.search))
-                        : undefined;
-                    if (searchClone?.listSearch?.[longIndex]) {
-                        searchClone.listSearch[longIndex].values = chunkValues;
-                    }
-                    const whereClause = (searchClone
-                        ? SearchUtils.applySearchFilter(whereClauseBase, searchClone, modelInfo)
-                        : whereClauseBase) as Record<string, unknown>;
-
-                    return entityModel.findMany({ where: whereClause, include });
-                });
-
-                const result = await executeInParallel(operations, {
-                    concurrency: options.concurrency,
-                    rateLimit: options.rateLimit
-                });
-
-                allResults = result.results as TModel[][];
-
-                if (result.errors.length > 0) {
-                    logError(
-                        "findByFilter - parallel chunks",
-                        new Error(`${result.errors.length} chunks failed`),
-                        { failedCount: result.errors.length }
-                    );
+            if (chunkPlan.intersects) {
+                let kept: TModel[] | undefined;
+                for (const whereClause of chunkWhereClauses) {
+                    const rows = (await entityModel.findMany({ where: whereClause, include })) as TModel[];
+                    kept = kept ? BaseEntityQuery.intersectResults(kept, rows) : rows;
                 }
+                combined = kept ?? [];
             } else {
-                const queryPromises = chunks.map(chunkValues => {
-                    const searchClone = options.search
-                        ? JSON.parse(JSON.stringify(options.search))
-                        : undefined;
-                    if (searchClone?.listSearch?.[longIndex]) {
-                        searchClone.listSearch[longIndex].values = chunkValues;
+                let allResults: TModel[][];
+
+                if (useParallel) {
+                    const operations = chunkWhereClauses.map(
+                        whereClause => () => entityModel.findMany({ where: whereClause, include })
+                    );
+
+                    const result = await executeInParallel(operations, {
+                        concurrency: options.concurrency,
+                        rateLimit: options.rateLimit
+                    });
+
+                    if (result.errors.length > 0) {
+                        logError(
+                            "findByFilter - parallel chunks",
+                            new Error(`${result.errors.length} chunks failed`),
+                            { failedCount: result.errors.length }
+                        );
+                        throw result.errors[0].error;
                     }
-                    const whereClause = (searchClone
-                        ? SearchUtils.applySearchFilter(whereClauseBase, searchClone, modelInfo)
-                        : whereClauseBase) as Record<string, unknown>;
 
-                    return entityModel.findMany({ where: whereClause, include });
-                });
+                    allResults = result.results as TModel[][];
+                } else {
+                    const queryPromises = chunkWhereClauses.map(
+                        whereClause => entityModel.findMany({ where: whereClause, include })
+                    );
 
-                allResults = (await Promise.all(queryPromises)) as TModel[][];
+                    allResults = (await Promise.all(queryPromises)) as TModel[][];
+                }
+
+                combined = deduplicateResults(
+                    ([] as TModel[]).concat(...allResults) as (TModel & { id: unknown })[]
+                ) as TModel[];
             }
 
-            const flattened = ([] as TModel[]).concat(...allResults);
-            const deduplicated = deduplicateResults(
-                flattened as (TModel & { id: unknown })[]
-            ) as TModel[];
+            const sorted = BaseEntityQuery.sortResults(combined, options.orderBy);
 
-            const finalResults = BaseEntityQuery.sortResults(deduplicated, options.orderBy);
+            const take: number | undefined = options.pagination?.take;
+            const skip: number | undefined = options.pagination?.skip;
+            const start = skip ?? 0;
+            const data = take !== undefined || skip !== undefined
+                ? sorted.slice(start, take !== undefined ? start + take : undefined)
+                : sorted;
 
-            if (options.onlyOne) return finalResults[0] ?? null;
+            if (options.onlyOne) return data[0] ?? null;
 
-            return finalResults;
+            if (take && skip !== undefined && options.pagination) {
+                const { page, pageSize } = options.pagination;
+                return {
+                    total: sorted.length,
+                    page,
+                    pageSize,
+                    data
+                } as FindByFilterOptions.PaginatedResponse<TModel>;
+            }
+
+            return data;
         }
+    }
+
+    /**
+     * Splits the first list search holding more than {@link CHUNK_SIZE} values into one search
+     * per chunk
+     *
+     * @returns The searches and whether their results intersect (`NOT_IN`, `HAS_EVERY`) or add up,
+     * or null when no list is oversized
+     * @throws Error if the results of the chunks cannot be recombined exactly
+     */
+    private static planChunks(
+        search: FindByFilterOptions.SearchOptions | undefined,
+        modelInfo: ModelInfo | null
+    ): { searches: FindByFilterOptions.SearchOptions[]; intersects: boolean } | null {
+        const lists = search?.listSearch ?? [];
+        const index = lists.findIndex(list => Array.isArray(list.values) && list.values.length > CHUNK_SIZE);
+        if (index === -1) return null;
+
+        const list = lists[index];
+        const intersects = list.mode === "NOT_IN" || list.mode === "HAS_EVERY";
+        const keys = list.keys ?? [];
+
+        if (intersects) {
+            const crossesList = keys.some(path => {
+                let node: any = ObjectUtils.buildWithRelations(path, true, modelInfo);
+                while (typeof node === "object") {
+                    if ("some" in node) return true;
+                    node = Object.values(node)[0];
+                }
+                return false;
+            });
+
+            if (crossesList || (list.grouping === "or" && keys.length > 1)) {
+                throw new Error(
+                    `listSearch ${list.mode} takes at most ${CHUNK_SIZE} values on a to-many relation ` +
+                    `or on several keys grouped with "or".`
+                );
+            }
+        }
+
+        const provider = isPrismaConfigured() ? getDatabaseProviderCached(getPrismaInstance()) : null;
+        const size = list.mode === "NOT_IN"
+            ? (provider && NEGATED_CHUNK_SIZES[provider]) || CHUNK_SIZE
+            : CHUNK_SIZE;
+
+        const searches: FindByFilterOptions.SearchOptions[] = [];
+        for (let start = 0; start < list.values.length; start += size) {
+            const chunk = { ...list, values: list.values.slice(start, start + size) };
+            searches.push({ ...search, listSearch: lists.map((item, i) => (i === index ? chunk : item)) });
+        }
+
+        return { searches, intersects };
+    }
+
+    /**
+     * Keeps the records of the first set that are also in the second, in their order
+     */
+    private static intersectResults<TModel extends object>(kept: TModel[], rows: TModel[]): TModel[] {
+        const keyOf = (record: TModel): unknown =>
+            (record as Record<string, unknown>).id ?? JSON.stringify(record);
+        const keys = new Set(rows.map(keyOf));
+
+        return kept.filter(record => keys.has(keyOf(record)));
     }
 
     /**
@@ -290,6 +373,7 @@ export default class BaseEntityQuery {
      * @param filter - Filter criteria
      * @param options - Query options (search)
      * @returns Promise<number> - The number of deleted records
+     * @throws Error if a filter or search value is `undefined` or cannot narrow the query
      */
     public static async deleteByFilter<TModel extends object>(
         entityModel: EntityPrismaModel<TModel>,
@@ -308,16 +392,12 @@ export default class BaseEntityQuery {
             });
         }
 
-        let whereClause = SearchUtils.applyDefaultFilters(
-            filter,
+        let whereClause = SearchUtils.applyStrictFilters(
+            filter as Record<string, unknown>,
             modelInfo
         ) as Record<string, unknown>;
-        if (options?.search) {
-            whereClause = SearchUtils.applySearchFilter(
-                whereClause,
-                options.search,
-                modelInfo
-            ) as Record<string, unknown>;
+        if (options?.search !== undefined) {
+            whereClause = SearchBuilder.buildStrict(whereClause, options.search, modelInfo);
         }
 
         try {

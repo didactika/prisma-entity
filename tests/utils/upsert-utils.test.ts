@@ -402,11 +402,11 @@ describe('upsert-utils', () => {
             expect(sql).toContain('excluded.');
         });
 
-        it('should use strftime for updatedAt with ms precision', () => {
+        it('should write updatedAt as epoch milliseconds, as Prisma does', () => {
             const items = [{ name: 'Alice', email: 'alice@example.com' }];
             const sql = buildSQLiteUpsert(meta, items, prisma);
 
-            expect(sql).toContain("strftime('%Y-%m-%dT%H:%M:%fZ', 'now')");
+            expect(sql).toMatch(/"updatedAt" = \d{13}/);
         });
 
         it('should use OR-based WHERE clause for change detection', () => {
@@ -425,8 +425,8 @@ describe('upsert-utils', () => {
             // Should insert email plus timestamp columns
             expect(sql).toContain("'alice@example.com'");
             expect(sql).toMatch(/INSERT INTO.*\("email", "createdAt", "updatedAt"\)/);
-            // Should use strftime for the missing timestamp values
-            expect(sql).toContain("strftime('%Y-%m-%dT%H:%M:%fZ', 'now')");
+            // Missing timestamp values are epoch milliseconds
+            expect(sql).toMatch(/'alice@example\.com', \d{13}, \d{13}\)/);
         });
 
         it('should use DO NOTHING when model has no updatable columns', () => {
