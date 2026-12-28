@@ -1,0 +1,23 @@
+{
+  "kind": "package",
+  "slug": "prisma-entity",
+  "title": {
+    "en": "prisma-entity",
+    "es": "prisma-entity"
+  },
+  "summary": {
+    "en": "Entity classes over Prisma Client: create, search, paginate, upsert and batch records of a Prisma model from TypeScript.",
+    "es": "Clases de entidad sobre Prisma Client: crear, buscar, paginar, hacer upsert y tratar por lotes los registros de un modelo de Prisma desde TypeScript."
+  },
+  "standard": {
+    "brand": "didactika",
+    "external": ["technical"]
+  },
+  "redirects": {
+    "advanced-examples": "guides/search-records",
+    "api-reference": "reference/api",
+    "config": "reference/configuration",
+    "property-behavior-guide": "guides/define-an-entity",
+    "testing-guide": "index"
+  }
+}

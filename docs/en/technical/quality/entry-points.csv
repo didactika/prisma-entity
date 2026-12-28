@@ -1,0 +1,54 @@
+entry_point,kind,location,use_case,reason
+BATCH_SIZE_CONFIG,export,src/core/utils/batch-utils.ts:15,,Batch sizing helper used by the batch writes
+DEFAULT_RETRY_CONFIG,export,src/core/utils/performance-utils.ts:99,,Batch sizing and retry helper
+ParallelMetricsTracker,export,src/core/utils/parallel-utils.ts:96,,Parallel execution helper used by the batch operations
+RateLimiter,export,src/core/rate-limiter.ts:48,,Throttling helper that the configuration creates; not a goal of its own
+TokenBucketRateLimiter,export,src/core/rate-limiter.ts:88,,Throttling helper that the configuration creates; not a goal of its own
+calculateOrPlaceholders,export,src/core/utils/performance-utils.ts:261,,Batch sizing and retry helper
+chunkForParallel,export,src/core/utils/parallel-utils.ts:363,,Parallel execution helper used by the batch operations
+clearDatabaseProviderCache,export,src/core/utils/database-utils.ts:162,,Provider detection and SQL formatting helper used by the writes
+createBatchMetrics,export,src/core/utils/performance-utils.ts:67,,Batch sizing and retry helper
+createBatches,export,src/core/utils/batch-utils.ts:62,,Batch sizing helper used by the batch writes
+createOrBatches,export,src/core/query-utils.ts:81,,Query batching helper that the entity methods call; not a goal of its own
+createParallelMetrics,export,src/core/utils/parallel-utils.ts:177,,Parallel execution helper used by the batch operations
+createRateLimiter,export,src/core/rate-limiter.ts:190,,Throttling helper that the configuration creates; not a goal of its own
+deduplicateResults,export,src/core/query-utils.ts:118,,Query batching helper that the entity methods call; not a goal of its own
+deepEqual,export,src/core/utils/comparison-utils.ts:71,,Value comparison helper used to detect changes in an upsert
+deepEqualArrays,export,src/core/utils/comparison-utils.ts:127,,Value comparison helper used to detect changes in an upsert
+deepEqualObjects,export,src/core/utils/comparison-utils.ts:154,,Value comparison helper used to detect changes in an upsert
+defaultOptions,export,src/core/structures/types/search.types.ts:218,,Default values of the query options; data, not an operation
+estimateBatchMemoryUsage,export,src/core/utils/performance-utils.ts:20,,Batch sizing and retry helper
+executeInParallel,export,src/core/utils/parallel-utils.ts:212,,Parallel execution helper used by the batch operations
+executeWithOrBatching,export,src/core/query-utils.ts:177,,Query batching helper that the entity methods call; not a goal of its own
+fieldHasChanged,export,src/core/utils/comparison-utils.ts:237,,Value comparison helper used to detect changes in an upsert
+formatBoolean,export,src/core/utils/database-utils.ts:222,,Provider detection and SQL formatting helper used by the writes
+getBatchSize,export,src/core/utils/batch-utils.ts:121,,Batch sizing helper used by the batch writes
+getDatabaseCapabilities,export,src/core/utils/database-utils.ts:276,,Provider detection and SQL formatting helper used by the writes
+getDatabaseDialect,export,src/core/utils/database-utils.ts:178,,Provider detection and SQL formatting helper used by the writes
+getDatabaseProvider,export,src/core/utils/database-utils.ts:90,,Provider detection and SQL formatting helper used by the writes
+getDatabaseProviderCached,export,src/core/utils/database-utils.ts:145,,Provider detection and SQL formatting helper used by the writes
+getOptimalBatchSize,export,src/core/utils/batch-utils.ts:121,,Batch sizing helper used by the batch writes
+getOptimalConcurrency,export,src/core/utils/parallel-utils.ts:396,,Parallel execution helper used by the batch operations
+getOptimalOrBatchSize,export,src/core/utils/performance-utils.ts:217,,Batch sizing and retry helper
+handleUniqueConstraintError,export,src/core/utils/error-utils.ts:70,,Error logging and classification helper
+hasChanges,export,src/core/utils/comparison-utils.ts:211,,Value comparison helper used to detect changes in an upsert
+hasPrismaOperations,export,src/core/utils/validation-utils.ts:113,,Value validation helper used by filters and writes
+isBatchSafe,export,src/core/utils/performance-utils.ts:32,,Batch sizing and retry helper
+isDecimalLike,export,src/core/utils/comparison-utils.ts:295,,Value comparison helper used to detect changes in an upsert
+isEmpty,export,src/core/utils/validation-utils.ts:40,,Value validation helper used by filters and writes
+isNonEmptyArray,export,src/core/utils/validation-utils.ts:146,,Value validation helper used by filters and writes
+isObject,export,src/core/utils/validation-utils.ts:24,,Value validation helper used by filters and writes
+isOrQuerySafe,export,src/core/utils/performance-utils.ts:291,,Batch sizing and retry helper
+isUniqueConstraintError,export,src/core/utils/error-utils.ts:34,,Error logging and classification helper
+isValidValue,export,src/core/utils/validation-utils.ts:76,,Value validation helper used by filters and writes
+logError,export,src/core/utils/error-utils.ts:12,,Error logging and classification helper
+needsOrBatching,export,src/core/query-utils.ts:58,,Query batching helper that the entity methods call; not a goal of its own
+normalizeValue,export,src/core/utils/comparison-utils.ts:37,,Value comparison helper used to detect changes in an upsert
+numbersAreEqual,export,src/core/utils/comparison-utils.ts:316,,Value comparison helper used to detect changes in an upsert
+processBatches,export,src/core/utils/batch-utils.ts:227,,Batch sizing helper used by the batch writes
+quoteIdentifier,export,src/core/utils/database-utils.ts:199,,Provider detection and SQL formatting helper used by the writes
+shouldSkipField,export,src/core/utils/validation-utils.ts:173,,Value validation helper used by filters and writes
+shouldUseParallel,export,src/core/utils/parallel-utils.ts:442,,Parallel execution helper used by the batch operations
+supportsFeature,export,src/core/utils/database-utils.ts:241,,Provider detection and SQL formatting helper used by the writes
+withErrorHandling,export,src/core/utils/error-utils.ts:105,,Error logging and classification helper
+withRetry,export,src/core/utils/performance-utils.ts:121,,Batch sizing and retry helper

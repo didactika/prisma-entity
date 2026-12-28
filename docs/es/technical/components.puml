@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam nodesep 50
+skinparam ranksep 50
+top to bottom direction
+
+component "Clases de entidad\nBaseEntity" as Entity
+component "Consultas\nBaseEntityQuery\nSearchResolver" as Query
+component "Lotes\nBaseEntityBatch\nupsert-utils" as Batch
+component "Valores\nDataUtils\nBaseEntityHelpers" as Data
+component "Modelo y base de datos\nModelUtils\ndatabase-utils" as Model
+component "Configuración y transacciones\nconfig\ntransaction-context" as Config
+component "Prisma Client" as Prisma
+
+Entity -down-> Query
+Entity -down-> Batch
+Batch -down-> Data
+Query -down-> Model
+Data -down-> Model
+Model -down-> Config
+Config -down-> Prisma
+
+@enduml

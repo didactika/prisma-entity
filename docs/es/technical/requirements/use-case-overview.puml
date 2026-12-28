@@ -1,0 +1,37 @@
+@startuml
+' generated (index); edit the use-case cards, not this file
+!theme plain
+skinparam linetype polyline
+left to right direction
+
+actor "Desarrollador" as A_Developer
+
+rectangle "prisma-entity" {
+  package "Puesta en marcha" {
+    usecase "Configurar la biblioteca" as UC_configureLibrary
+    usecase "Definir una entidad" as UC_defineEntity
+  }
+  package "Lectura" {
+    usecase "Buscar registros" as UC_findRecords
+  }
+  package "Escritura" {
+    usecase "Crear registros" as UC_createRecords
+    usecase "Actualizar registros" as UC_updateRecords
+    usecase "Hacer upsert de registros" as UC_upsertRecords
+    usecase "Borrar registros" as UC_deleteRecords
+  }
+  package "Transacciones" {
+    usecase "Ejecutar operaciones de forma atómica" as UC_runAtomicOperations
+  }
+}
+
+A_Developer --> UC_configureLibrary
+A_Developer --> UC_defineEntity
+A_Developer --> UC_findRecords
+A_Developer --> UC_createRecords
+A_Developer --> UC_updateRecords
+A_Developer --> UC_upsertRecords
+A_Developer --> UC_deleteRecords
+A_Developer --> UC_runAtomicOperations
+
+@enduml

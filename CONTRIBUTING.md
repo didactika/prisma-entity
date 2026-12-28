@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to contribute. By contributing to prisma-entity-framework,
+Thanks for taking the time to contribute. By contributing to @didactika/prisma-entity,
 you agree to follow the organization's [Code of Conduct](https://github.com/didactika/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## Before you start
@@ -46,12 +46,30 @@ correctly-typed, scoped title is what makes that generated changelog readable.
 
 ## Testing
 
+Before the first run, install the dependencies, set `DATABASE_URL` (see
+[`.env.example`](.env.example)) and prepare the SQLite client and database:
+
+```bash
+npm ci
+npm run prisma:test
+npm run prisma:test:push
+```
+
 - `npm test` runs the default (SQLite) unit + integration suite.
 - `npm run test:unit` / `npm run test:integration` run one or the other.
 - `npm run test:mysql`, `test:postgresql`, `test:mongodb` run the integration suite
   against that database via Docker Compose (`docker compose up -d <service>` first, or
   let the script start it for you).
 - `npm run test:all-databases` runs the full matrix.
+- `npm run test:watch`, `test:coverage` and `test:verbose` are variants of `npm test`.
+
+The database scripts are `scripts/test-database.ps1` and `scripts/test-all-databases.ps1`, so
+they need PowerShell. `npm run docker:up`, `docker:down` and `docker:clean` start, stop and
+remove the containers, which listen on `localhost:3311` (MySQL), `localhost:5433` (PostgreSQL)
+and `localhost:27020` (MongoDB).
+
+Unit tests are in `tests/` and integration tests in `tests/integration/`. Some tests exercise
+failures, so a passing run also prints error messages: read the final summary.
 
 Add or update tests for any change in behavior. CI runs this same matrix — SQLite,
 MySQL, PostgreSQL and MongoDB — on every pull request and it must pass before merge.
@@ -60,8 +78,9 @@ it now runs where it can actually block a bad change.
 
 ## Documentation
 
-If a change affects the public API, update the relevant file under [`docs/`](docs) and
-the [README](README.md) quick start / feature list so they stay in sync with the code.
+If a change affects the public API or its behavior, update the pages under [`docs/`](docs), in
+both `en` and `es`, and the example in the [README](README.md). The technical section under
+`docs/en/technical` and `docs/es/technical` describes how the library is built.
 
 ## Dependency and GitHub Actions updates
 

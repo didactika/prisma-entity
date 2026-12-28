@@ -1,0 +1,9 @@
+requirement,use_case,name,analysis,design,code,test
+RF-001,UC-001,configureLibrary,requirements/use-cases/configureLibrary/README.md,requirements/use-cases/configureLibrary/README.md,src/core/config.ts,TC-0011
+RF-002,UC-002,defineEntity,requirements/use-cases/defineEntity/README.md,requirements/use-cases/defineEntity/README.md,src/core/base-entity.ts,TC-0021
+RF-003,UC-003,findRecords,requirements/use-cases/findRecords/README.md,requirements/use-cases/findRecords/README.md,src/core/base-entity.ts,TC-0031
+RF-004,UC-004,createRecords,requirements/use-cases/createRecords/README.md,requirements/use-cases/createRecords/README.md,src/core/base-entity.ts,TC-0041
+RF-005,UC-005,updateRecords,requirements/use-cases/updateRecords/README.md,requirements/use-cases/updateRecords/README.md,src/core/base-entity.ts,TC-0051
+RF-006,UC-006,upsertRecords,requirements/use-cases/upsertRecords/README.md,requirements/use-cases/upsertRecords/README.md,src/core/base-entity.ts,TC-0061
+RF-007,UC-007,deleteRecords,requirements/use-cases/deleteRecords/README.md,requirements/use-cases/deleteRecords/README.md,src/core/base-entity.ts,TC-0071
+RF-008,UC-008,runAtomicOperations,requirements/use-cases/runAtomicOperations/README.md,requirements/use-cases/runAtomicOperations/README.md,src/core/transaction-context.ts,TC-0081

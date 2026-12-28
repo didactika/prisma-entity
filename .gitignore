@@ -55,3 +55,7 @@ tests/prisma/*.db-journal
 #Agents
 .agents
 skills-lock.json
+
+# Local render state of the technical documentation
+docs/en/technical/.rup-render-state.json
+docs/es/technical/.rup-render-state.json
