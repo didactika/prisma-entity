@@ -127,18 +127,18 @@ end
 
 | Elemento | Tipo | Código | Flujos |
 | --- | --- | --- | --- |
-| `BaseEntity.update` | method | `src/core/base-entity.ts:560` | main, A1, A2, A3, A4 |
-| `BaseEntity.updateByFilter` | method | `src/core/base-entity.ts:713` | main, A1, A2, A3, A4 |
-| `BaseEntityBatch.updateManyById` | method | `src/core/base-entity-batch.ts:1642` | main, A1, A2, A3, A4 |
+| `BaseEntity.update` | method | `src/core/base-entity.ts:568` | main, A1, A2, A3, A4 |
+| `BaseEntity.updateByFilter` | method | `src/core/base-entity.ts:789` | main, A1, A2, A3, A4 |
+| `BaseEntityBatch.updateManyById` | method | `src/core/base-entity-batch.ts:1670` | main, A1, A2, A3, A4 |
 | `BaseEntityHelpers.buildUpdateQuery` | method | `src/core/base-entity-helpers.ts:378` | main, A1, A2, A3, A4 |
 
 ## Implementación
 
 | Elemento | Ubicación | Verificado |
 | --- | --- | --- |
-| `BaseEntity.update` | `src/core/base-entity.ts:560` | leído |
-| `BaseEntity.updateByFilter` | `src/core/base-entity.ts:713` | leído |
-| `BaseEntityBatch.updateManyById` | `src/core/base-entity-batch.ts:1642` | leído |
+| `BaseEntity.update` | `src/core/base-entity.ts:568` | leído |
+| `BaseEntity.updateByFilter` | `src/core/base-entity.ts:789` | leído |
+| `BaseEntityBatch.updateManyById` | `src/core/base-entity-batch.ts:1670` | leído |
 | `BaseEntityHelpers.buildUpdateQuery` | `src/core/base-entity-helpers.ts:378` | leído |
 
 ## Pruebas

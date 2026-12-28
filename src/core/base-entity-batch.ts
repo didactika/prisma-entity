@@ -132,8 +132,7 @@ export default class BaseEntityBatch {
 
         const prisma = getPrismaInstance();
         const provider = getDatabaseProviderCached(prisma);
-        const supportsSkipDuplicates =
-            provider !== "sqlite" && provider !== "mongodb" && provider !== "sqlserver";
+        const supportsSkipDuplicates = provider === "postgresql";
 
         const skipDuplicates = options?.skipDuplicates ?? false;
         const keyTransformTemplate =
@@ -189,6 +188,11 @@ export default class BaseEntityBatch {
             deduplicatedData,
             batchSize,
             async batch => {
+                if (skipDuplicates && provider === "mongodb" && isInTransaction()) {
+                    batch = await this.withoutStored(entityModel, batch);
+                    if (batch.length === 0) return 0;
+                }
+
                 const createOptions: { data: Record<string, unknown>[]; skipDuplicates?: boolean } = {
                     data: batch
                 };
@@ -217,9 +221,9 @@ export default class BaseEntityBatch {
                     const createResult = await entityModel.createMany(createOptions);
                     return createResult.count;
                 } catch (error) {
-                    const canSkip = !supportsSkipDuplicates
-                        && isUniqueConstraintError(error as Error)
-                        && (skipDuplicates || !isInTransaction());
+                    const canSkip = !supportsSkipDuplicates && (isUniqueConstraintError(error as Error)
+                        ? skipDuplicates || !isInTransaction() || provider === "mysql"
+                        : provider === "mysql" && skipDuplicates && !isInTransaction());
                     if (!canSkip) throw error;
 
                     return await this.createSkippingDuplicates(entityModel, batch);
@@ -373,6 +377,30 @@ export default class BaseEntityBatch {
         }
 
         return totalCreated;
+    }
+
+    /**
+     * Leaves out the records that collide with a stored one. MongoDB aborts a transaction on the
+     * first failed write, so collisions have to be found before writing.
+     *
+     * @returns The records whose unique values are not stored yet
+     */
+    private static async withoutStored<TModel extends object>(
+        entityModel: EntityPrismaModel<TModel>,
+        batch: Record<string, unknown>[]
+    ): Promise<Record<string, unknown>[]> {
+        const constraints = ModelUtils.getUniqueConstraints(entityModel.name!);
+        const clauses = batch.flatMap(item => constraints
+            .filter(fields => fields.every(field => item[field] !== undefined && item[field] !== null))
+            .map(fields => Object.fromEntries(fields.map(field => [field, item[field]]))));
+
+        if (clauses.length === 0) return batch;
+
+        const stored = (await entityModel.findMany({ where: { OR: clauses } })) as Record<string, unknown>[];
+
+        return batch.filter(item => !stored.some(record => constraints.some(fields =>
+            fields.every(field => item[field] !== undefined && item[field] !== null
+                && String(item[field]) === String(record[field])))));
     }
 
     /**
@@ -715,7 +743,7 @@ export default class BaseEntityBatch {
         updated += preProcessedUpdated;
         unchanged += preProcessedUnchanged;
 
-        if (handleRelations && relations.size > 0 && (created > 0 || updated > 0) && provider !== 'mongodb') {
+        if (handleRelations && relations.size > 0 && (created > 0 || updated > 0)) {
             await this.applyUpsertManyRelations(
                 {
                     entityModel,
@@ -1678,6 +1706,8 @@ export default class BaseEntityBatch {
             return await this.updateManyByIdMongoDB(formattedList, entityModel, prisma);
         }
 
+        this.stampUpdatedAt(formattedList, modelInfo);
+
         const batchSize = getOptimalBatchSize("updateMany", provider);
         const useParallel = options?.parallel !== false && isParallelEnabled() && !shouldDisableParallel();
 
@@ -1719,6 +1749,23 @@ export default class BaseEntityBatch {
         }
 
         return totalUpdated;
+    }
+
+    /**
+     * Gives the `@updatedAt` fields the current time in the items that change a column and do not
+     * carry them, as Prisma does for its own writes
+     */
+    private static stampUpdatedAt(items: Array<Record<string, unknown>>, modelInfo: ModelInfo): void {
+        const fields = modelInfo?.fields?.filter(field => field.isUpdatedAt) ?? [];
+        const relations = BaseEntityHelpers.getRelationFieldNames(modelInfo);
+        const now = new Date();
+
+        for (const item of items) {
+            if (!Object.keys(item).some(key => key !== "id" && !relations.has(key))) continue;
+            for (const field of fields) {
+                item[field.name] ??= now;
+            }
+        }
     }
 
     /**

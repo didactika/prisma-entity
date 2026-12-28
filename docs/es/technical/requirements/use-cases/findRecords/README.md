@@ -132,8 +132,8 @@ end
 
 | Elemento | Tipo | Código | Flujos |
 | --- | --- | --- | --- |
-| `BaseEntity.findByFilter` | method | `src/core/base-entity.ts:127` | main, A1, A2, A3 |
-| `BaseEntity.countByFilter` | method | `src/core/base-entity.ts:148` | main, A1, A2, A3 |
+| `BaseEntity.findByFilter` | method | `src/core/base-entity.ts:129` | main, A1, A2, A3 |
+| `BaseEntity.countByFilter` | method | `src/core/base-entity.ts:150` | main, A1, A2, A3 |
 | `BaseEntityQuery.findByFilter` | method | `src/core/base-entity-query.ts:47` | main, A1, A2, A3 |
 | `SearchResolver.resolve` | method | `src/core/search-resolver.ts:65` | main, A1, A2, A3 |
 | `ModelUtils.getIncludesTree` | method | `src/core/model-utils.ts:392` | main, A1, A2, A3 |
@@ -142,8 +142,8 @@ end
 
 | Elemento | Ubicación | Verificado |
 | --- | --- | --- |
-| `BaseEntity.findByFilter` | `src/core/base-entity.ts:127` | leído |
-| `BaseEntity.countByFilter` | `src/core/base-entity.ts:148` | leído |
+| `BaseEntity.findByFilter` | `src/core/base-entity.ts:129` | leído |
+| `BaseEntity.countByFilter` | `src/core/base-entity.ts:150` | leído |
 | `BaseEntityQuery.findByFilter` | `src/core/base-entity-query.ts:47` | leído |
 | `SearchResolver.resolve` | `src/core/search-resolver.ts:65` | leído |
 | `ModelUtils.getIncludesTree` | `src/core/model-utils.ts:392` | leído |

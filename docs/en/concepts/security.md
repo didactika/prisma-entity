@@ -33,7 +33,7 @@ Reads ignore empty values. If nothing is left, `findByFilter` returns every row.
 - In `findByFilter` and `countByFilter`, `''`, `undefined` and `[]` are ignored. A nested object with one empty value is ignored as a whole.
 - `deleteByFilter` and `updateByFilter` never leave part of `filter` or `search` out. `''`, `0` and `false` are applied as values. `undefined`, an empty list, an empty nested object or a condition that cannot be applied throws.
 - An empty `filter` with no `search` still matches every row.
-- `like: ''`, like an empty `startsWith` or `endsWith`, matches every value that is not `null`, also in a write.
+- An empty `like`, `startsWith` or `endsWith` matches every value that is not `null`, so a write rejects it.
 
 Check the values before a delete or an update.
 

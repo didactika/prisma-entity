@@ -47,7 +47,7 @@ main();
 
 ## Before you use it
 
-- `deleteByFilter` and `updateByFilter` with an empty filter and no search act on every row, and `like: ''` matches every value that is not `null`.
+- `deleteByFilter` and `updateByFilter` with an empty filter and no search act on every row.
 - `updateManyById` and `upsertMany` can write any field of the model. Build each object from the fields that you allow. See [Security](https://docs.didactika.org/en/packages/prisma-entity/concepts/security/).
 
 ## Documentation

@@ -31,10 +31,9 @@ const record = await new User({ email: 'barbara@example.com', name: 'Barbara' })
 await new User({ id: record.id, name: 'Barbara Liskov' }).update();
 ```
 
-> [!WARNING]
-> No construya la instancia a partir de un registro que ha leído para llamar luego a `update`. Vuelve a escribir todos los campos, `updatedAt` incluido, así que `updatedAt` conserva el valor anterior.
+`update` escribe todos los campos que lleva la instancia. Un valor `@updatedAt` igual al guardado se deja fuera, así que Prisma escribe la hora actual. Para comprobarlo, `update` lee antes el registro cuando la instancia lleva ese campo.
 
-`update` escribe campos escalares y enlaza un único registro relacionado. Ignora las listas de registros relacionados. Consulte [Guardar relaciones](page:guides/save-relations).
+`update` escribe campos escalares y enlaza un único registro relacionado. Ignora las listas de registros relacionados salvo que pase `handleRelations: true`. Consulte [Guardar relaciones](page:guides/save-relations).
 
 `update` nunca escribe `createdAt`.
 
@@ -83,4 +82,4 @@ await User.deleteByFilter({ email: 'temp@example.com' });
 Ambos devuelven el número de registros. Cuando la base de datos rechaza la sentencia, registran el error y devuelven `0`. Cuando no se puede aplicar parte de `filter` o `search`, como un valor `undefined`, lanzan un error antes de escribir.
 
 > [!CAUTION]
-> Un filtro vacío sin búsqueda coincide con todos los registros. `like: ''` coincide con todos los valores que no son `null`.
+> Un filtro vacío sin búsqueda coincide con todos los registros.

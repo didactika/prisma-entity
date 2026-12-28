@@ -24,10 +24,9 @@ order: 5
 
 Diferencias según la base de datos:
 
-- PostgreSQL y MySQL omiten los choques de `createMany` en la propia sentencia. SQLite, SQL Server y MongoDB vuelven a escribir el grupo registro a registro.
-- En MySQL, `createMany` con `skipDuplicates` también oculta las violaciones de clave foránea.
-- En SQLite, una lista `notIn` de 1 000 a 10 000 valores puede superar los parámetros de una consulta.
-- `upsertMany` escribe SQL directo en las bases de datos SQL. En MongoDB usa llamadas a Prisma y no escribe los enlaces de las relaciones de lista.
+- PostgreSQL omite los choques de `createMany` en la propia sentencia. Las demás bases de datos vuelven a escribir el grupo registro a registro.
+- SQLite admite en una consulta menos parámetros de los que necesita un `notIn` largo. Consulte [Listas largas](page:reference/search#listas-largas).
+- `upsertMany` escribe SQL directo en las bases de datos SQL. En MongoDB usa llamadas a Prisma.
 - El filtrado JSON depende de la base de datos. Consulte [Búsqueda](page:reference/search#columnas-json-y-documentos-embebidos).
 - MongoDB necesita un replica set para las transacciones, como exige Prisma.
 

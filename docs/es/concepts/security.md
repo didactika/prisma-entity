@@ -33,7 +33,7 @@ Las lecturas ignoran los valores vacíos. Si no queda nada, `findByFilter` devue
 - En `findByFilter` y `countByFilter`, `''`, `undefined` y `[]` se ignoran. Un objeto anidado con un solo valor vacío se ignora entero.
 - `deleteByFilter` y `updateByFilter` nunca dejan fuera parte de `filter` ni de `search`. `''`, `0` y `false` se aplican como valores. `undefined`, una lista vacía, un objeto anidado vacío o una condición que no se puede aplicar lanzan un error.
 - Un `filter` vacío sin `search` sigue coincidiendo con todas las filas.
-- `like: ''`, igual que un `startsWith` o un `endsWith` vacíos, coincide con todos los valores que no son `null`, también en una escritura.
+- Un `like`, `startsWith` o `endsWith` vacío coincide con todos los valores que no son `null`, así que una escritura lo rechaza.
 
 Compruebe los valores antes de borrar o actualizar.
 

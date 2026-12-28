@@ -14,6 +14,19 @@ export interface EntityOperationOptions {
 }
 
 /**
+ * Options of the `update` instance method.
+ */
+export interface UpdateOptions extends EntityOperationOptions {
+    /**
+     * Adds the links of the list relations carried by the instance, as `createMany` does.
+     * No link is removed.
+     *
+     * @defaultValue false
+     */
+    handleRelations?: boolean;
+}
+
+/**
  * Represents a base entity with generic CRUD operations.
  * @template TModel - The type of the data model.
  */
@@ -37,7 +50,7 @@ export interface IBaseEntity<TModel extends object = Record<string, unknown>> {
      * @param options - Optional operation options (e.g., transactional client)
      * @returns A promise that resolves with the updated entity or `null` if the update fails.
      */
-    update(options?: EntityOperationOptions): Promise<TModel>;
+    update(options?: UpdateOptions): Promise<TModel>;
 
     /**
      * Deletes the entity from the database.

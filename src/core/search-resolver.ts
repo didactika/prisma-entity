@@ -162,20 +162,20 @@ export default class SearchResolver {
             ? { and: input as readonly Search.Node[] }
             : (input as Search.Node);
 
-        const oversized = this.findLargeList(root, chunkSize);
+        const oversized = this.findLargeList(root, () => chunkSize);
         if (!oversized) return null;
 
-        return this.splitList(root, chunkSize, chunkSize, oversized.key, oversized.values);
+        return this.splitList(root, chunkSize, oversized.condition, oversized.key, oversized.values);
     }
 
     /**
-     * One tree per slice of the first oversized list
+     * One tree per slice of the list carried by the target condition
      * @private
      */
     private static splitList(
         root: Search.Node,
-        threshold: number,
         chunkSize: number,
+        target: LooseCondition,
         key: "in" | "notIn",
         values: unknown[]
     ): Search.Input[] {
@@ -184,7 +184,7 @@ export default class SearchResolver {
             chunks.push(values.slice(index, index + chunkSize));
         }
 
-        return chunks.map(chunk => this.replaceFirstLargeList(root, threshold, key, chunk, { done: false }));
+        return chunks.map(chunk => this.replaceList(root, target, key, chunk, { done: false }));
     }
 
     /**
@@ -192,8 +192,8 @@ export default class SearchResolver {
      *
      * @param input - Search tree to inspect
      * @param threshold - A list is oversized when it holds more values than this
-     * @param negatedChunkSize - Values per query when the condition negates, which databases
-     * cannot split further by themselves
+     * @param negatedChunkSize - Lower limit for conditions that negate, which databases cannot
+     * split by themselves
      * @param modelInfo - Model information, used to detect to-many relations in the path
      * @returns One tree per chunk and how to combine their results, or null when there is
      * nothing to split or splitting the condition would change its meaning
@@ -209,50 +209,56 @@ export default class SearchResolver {
             ? { and: input as readonly Search.Node[] }
             : (input as Search.Node);
 
-        const oversized = this.findLargeList(root, threshold);
+        const quantifierOf = (condition: LooseCondition): Search.Condition["relation"] | null => {
+            const keys = condition.field.split(".");
+            const crossesList = keys.some((_, index) => {
+                const field = this.getFieldInfoForPath(keys.slice(0, index + 1).join("."), modelInfo);
+                return field?.kind === "object" && field.isList === true;
+            });
+            return crossesList ? (condition.relation ?? "some") : null;
+        };
+        const limitOf = (key: "in" | "notIn", condition: LooseCondition, negated: boolean): number =>
+            key === "notIn" || negated || quantifierOf(condition) === "none"
+                ? Math.min(threshold, negatedChunkSize)
+                : threshold;
+
+        const oversized = this.findLargeList(root, limitOf);
         if (!oversized) return null;
 
         const { key, values, condition, negated } = oversized;
-        const keys = condition.field.split(".");
-        const crossesList = keys.some((_, index) => {
-            const field = this.getFieldInfoForPath(keys.slice(0, index + 1).join("."), modelInfo);
-            return field?.kind === "object" && field.isList === true;
-        });
-        const quantifier = crossesList ? (condition.relation ?? "some") : null;
+        const quantifier = quantifierOf(condition);
 
         if (quantifier === "some" && key === "notIn") return null;
         if (quantifier === "every" && key === "in") return null;
         if (quantifier === "none" && key === "notIn") return null;
 
-        const negates = key === "notIn" || negated || quantifier === "none";
-        const size = negates ? Math.min(threshold, negatedChunkSize) : threshold;
         const intersects = (key === "notIn") !== negated !== (quantifier === "none");
 
         return {
-            searches: this.splitList(root, threshold, size, key, values),
+            searches: this.splitList(root, limitOf(key, condition, negated), condition, key, values),
             combination: intersects ? "intersection" : "union"
         };
     }
 
     /**
-     * Finds the first condition carrying an `in`/`notIn` list longer than the limit
+     * Finds the first condition carrying an `in`/`notIn` list longer than its limit
      * @private
      */
     private static findLargeList(
         node: Search.Node,
-        chunkSize: number,
+        limitOf: (key: "in" | "notIn", condition: LooseCondition, negated: boolean) => number,
         negated: boolean = false
     ): { key: "in" | "notIn"; values: unknown[]; condition: LooseCondition; negated: boolean } | null {
         if (!node || typeof node !== "object") return null;
 
-        if (this.isAndNode(node)) return this.findLargeListIn(node.and, chunkSize, negated);
-        if (this.isOrNode(node)) return this.findLargeListIn(node.or, chunkSize, negated);
-        if (this.isNotNode(node)) return this.findLargeList(node.not, chunkSize, !negated);
+        if (this.isAndNode(node)) return this.findLargeListIn(node.and, limitOf, negated);
+        if (this.isOrNode(node)) return this.findLargeListIn(node.or, limitOf, negated);
+        if (this.isNotNode(node)) return this.findLargeList(node.not, limitOf, !negated);
 
         const condition = node as LooseCondition;
         for (const key of ["in", "notIn"] as const) {
             const values = condition[key];
-            if (Array.isArray(values) && values.length > chunkSize) {
+            if (Array.isArray(values) && values.length > limitOf(key, condition, negated)) {
                 return { key, values: [...values], condition, negated };
             }
         }
@@ -263,45 +269,44 @@ export default class SearchResolver {
     /** @private */
     private static findLargeListIn(
         children: readonly Search.Node[],
-        chunkSize: number,
+        limitOf: (key: "in" | "notIn", condition: LooseCondition, negated: boolean) => number,
         negated: boolean
     ): { key: "in" | "notIn"; values: unknown[]; condition: LooseCondition; negated: boolean } | null {
         for (const child of children) {
-            const found = this.findLargeList(child, chunkSize, negated);
+            const found = this.findLargeList(child, limitOf, negated);
             if (found) return found;
         }
         return null;
     }
 
     /**
-     * Rebuilds the tree with the first oversized list replaced by one chunk
+     * Rebuilds the tree with the list of the target condition replaced by one chunk
      *
      * @param state - Carries the "already replaced" flag across the recursion
      * @private
      */
-    private static replaceFirstLargeList(
+    private static replaceList(
         node: Search.Node,
-        chunkSize: number,
+        target: LooseCondition,
         key: "in" | "notIn",
         chunk: unknown[],
         state: { done: boolean }
     ): Search.Node {
         if (this.isAndNode(node)) {
-            return { and: node.and.map(child => this.replaceFirstLargeList(child, chunkSize, key, chunk, state)) };
+            return { and: node.and.map(child => this.replaceList(child, target, key, chunk, state)) };
         }
 
         if (this.isOrNode(node)) {
-            return { or: node.or.map(child => this.replaceFirstLargeList(child, chunkSize, key, chunk, state)) };
+            return { or: node.or.map(child => this.replaceList(child, target, key, chunk, state)) };
         }
 
         if (this.isNotNode(node)) {
-            return { not: this.replaceFirstLargeList(node.not, chunkSize, key, chunk, state) };
+            return { not: this.replaceList(node.not, target, key, chunk, state) };
         }
 
         const condition = node as LooseCondition;
-        const values = condition[key];
 
-        if (!state.done && Array.isArray(values) && values.length > chunkSize) {
+        if (!state.done && condition === target) {
             state.done = true;
             return { ...condition, [key]: chunk } as Search.Condition;
         }
@@ -332,6 +337,7 @@ export default class SearchResolver {
         const condition = node as LooseCondition;
         this.assertApplicable(condition);
 
+        this.assertNarrowing(condition);
         const resolved = this.resolveCondition(condition, modelInfo, true);
         if (!resolved) this.rejectSearch(condition.field);
         return resolved;
@@ -365,6 +371,18 @@ export default class SearchResolver {
             && (!("between" in values) || (Array.isArray(values.between) && values.between.length === 2));
 
         if (!usable) this.rejectSearch(condition.field);
+    }
+
+    /**
+     * Rejects an empty text pattern, which every value that is not null matches
+     * @private
+     */
+    private static assertNarrowing(condition: LooseCondition): void {
+        const empty = (["like", "startsWith", "endsWith"] as const).find(key => condition[key] === "");
+
+        if (empty) {
+            throw new Error(`Invalid search condition on "${condition.field}": an empty "${empty}" matches every value.`);
+        }
     }
 
     /** @private */

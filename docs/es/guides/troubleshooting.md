@@ -14,17 +14,19 @@ Solución: llámela en el módulo que crea el cliente e importe ese módulo desd
 
 Causa: la propiedad es un campo de clase sin `declare`.
 
-Solución: declárela como en [Definir una entidad](page:guides/define-an-entity#por-qué-importa-declare).
+El primer `create`, `update`, `toObject` o `toJson` de una clase así escribe un aviso con los nombres de las propiedades.
+
+Solución: declárelas como en [Definir una entidad](page:guides/define-an-entity#por-qué-importa-declare).
 
 ## Una lectura devuelve todo, o una escritura cambia demasiado
 
-Causa: las lecturas quitan los valores vacíos de los filtros y las búsquedas. Una escritura actúa sobre todas las filas con un filtro vacío y sin búsqueda, y `like: ''` coincide con todos los valores que no son `null`.
+Causa: las lecturas quitan los valores vacíos de los filtros y las búsquedas. Una escritura actúa sobre todas las filas con un filtro vacío y sin búsqueda.
 
 Solución: compruebe los valores antes de la llamada. Consulte [Seguridad](page:concepts/security#filtros-que-coinciden-con-todo).
 
 ## `Invalid filter value for` o `Invalid search condition`
 
-Causa: `deleteByFilter` o `updateByFilter` recibieron un valor que quedaría fuera de la consulta, como `undefined` o una lista vacía.
+Causa: `deleteByFilter` o `updateByFilter` recibieron un valor que quedaría fuera de la consulta, como `undefined` o una lista vacía, o un `like`, `startsWith` o `endsWith` vacío, con el que coincide cualquier valor.
 
 Solución: pase un valor o quite la condición de la llamada.
 
@@ -40,17 +42,11 @@ Causa: se quitaron elementos repetidos, hubo choques con registros guardados o f
 
 Solución: consulte [Crear muchos](page:guides/save-in-batches#crear-muchos).
 
-## `update` deja `updatedAt` como estaba
-
-Causa: la instancia lleva el `updatedAt` anterior.
-
-Solución: pase solo `id` y los campos que cambian.
-
 ## `update` no cambia una relación de lista
 
-Causa: `update` ignora las listas de registros relacionados.
+Causa: `update` ignora las listas de registros relacionados salvo que las pida.
 
-Solución: consulte [Guardar relaciones](page:guides/save-relations#añadir-enlaces-a-un-registro-existente).
+Solución: pase `handleRelations: true`. Consulte [Guardar relaciones](page:guides/save-relations#añadir-enlaces-a-un-registro-existente).
 
 ## En SQLite, un filtro de fechas no encuentra filas
 
@@ -76,8 +72,8 @@ Causa: a una fila nueva le falta un campo obligatorio.
 
 Solución: pase el campo o dele un valor por defecto en el esquema.
 
-## En SQLite, una búsqueda `notIn` larga falla
+## En SQLite, un `notIn` largo falla
 
-Causa: una lista de 1 000 a 10 000 valores puede superar los parámetros que SQLite admite en una consulta.
+Causa: una lista de 1 000 valores o más supera los parámetros que SQLite admite en una consulta. `findByFilter` la divide, pero no en una escritura, a través de una relación con muchos registros ni cuando es la segunda lista larga de una búsqueda.
 
-Solución: mantenga la lista por debajo de 1 000 valores.
+Solución: mantenga una lista así por debajo de 1 000 valores.

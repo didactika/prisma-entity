@@ -93,18 +93,18 @@ state "deleteRecords" as deleteRecords {
 
 | Elemento | Tipo | Código | Flujos |
 | --- | --- | --- | --- |
-| `BaseEntity.delete` | method | `src/core/base-entity.ts:640` | main, A1, A2 |
-| `BaseEntity.deleteByFilter` | method | `src/core/base-entity.ts:670` | main, A1, A2 |
-| `BaseEntityBatch.deleteByIds` | method | `src/core/base-entity-batch.ts:1807` | main, A1, A2 |
+| `BaseEntity.delete` | method | `src/core/base-entity.ts:716` | main, A1, A2 |
+| `BaseEntity.deleteByFilter` | method | `src/core/base-entity.ts:746` | main, A1, A2 |
+| `BaseEntityBatch.deleteByIds` | method | `src/core/base-entity-batch.ts:1854` | main, A1, A2 |
 | `BaseEntityQuery.deleteByFilter` | method | `src/core/base-entity-query.ts:315` | main, A1, A2 |
 
 ## Implementación
 
 | Elemento | Ubicación | Verificado |
 | --- | --- | --- |
-| `BaseEntity.delete` | `src/core/base-entity.ts:640` | leído |
-| `BaseEntity.deleteByFilter` | `src/core/base-entity.ts:670` | leído |
-| `BaseEntityBatch.deleteByIds` | `src/core/base-entity-batch.ts:1807` | leído |
+| `BaseEntity.delete` | `src/core/base-entity.ts:716` | leído |
+| `BaseEntity.deleteByFilter` | `src/core/base-entity.ts:746` | leído |
+| `BaseEntityBatch.deleteByIds` | `src/core/base-entity-batch.ts:1854` | leído |
 | `BaseEntityQuery.deleteByFilter` | `src/core/base-entity-query.ts:315` | leído |
 
 ## Pruebas

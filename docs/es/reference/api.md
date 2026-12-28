@@ -63,7 +63,7 @@ Una subclase asigna `static readonly model`. `tx` es un cliente de transacción 
 | `concurrency` | Los mismos | El tamaño del pool | Grupos a la vez |
 | `tx` | Los mismos | Ninguna | Transacción que usar. Consulte [Usar transacciones](page:guides/use-transactions#usar-su-propia-transacción) |
 | `skipDuplicates` | `createMany` | `false` | Omitir los registros que chocan. Consulte [Crear muchos](page:guides/save-in-batches#crear-muchos) |
-| `handleRelations` | `createMany`, `upsertMany` | `true` | Escribir los enlaces de las relaciones de lista |
+| `handleRelations` | `createMany`, `upsertMany`, `update` | `true`, `false` en `update` | Escribir los enlaces de las relaciones de lista |
 | `keyTransformTemplate` | `createMany`, `upsert`, `upsertMany` | `name => name + 'Id'` | Nombre de la clave foránea de una relación |
 | `useRawQuery` | `upsertMany` | El ajuste global | SQL directo o llamadas a Prisma |
 | `hooks` | `upsertMany` | Ninguno | `before` y `after` |
