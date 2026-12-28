@@ -27,12 +27,12 @@ Always compare the number with what you expected.
 
 - Items that repeat a unique value inside the list are removed. The first one stays.
 - A group that fails is logged, and its records are not counted. Inside a [transaction](page:guides/use-transactions), it is thrown.
-- On PostgreSQL and MySQL, colliding records are skipped.
-- On SQLite, SQL Server and MongoDB, a group with a collision is written again one record at a time, and the colliding records are left out. Inside a transaction this needs `skipDuplicates: true`: without it the collision throws.
+- On PostgreSQL, colliding records are skipped within the statement.
+- On the other databases, a group with a collision is written again one record at a time, and the colliding records are left out. Inside a transaction this needs `skipDuplicates: true`, except on MySQL: without it the collision throws.
+- On MongoDB inside a transaction, `skipDuplicates` looks for the stored records before it writes.
 - Inside a transaction, pass `skipDuplicates: true` if you expect collisions.
 
-> [!WARNING]
-> On MySQL, `skipDuplicates` also skips rows that violate a foreign key, without an error. The same happens when a group is sent again after a collision. Compare the number.
+A row that violates a foreign key is not a collision: it is logged, or thrown inside a transaction.
 
 ## Upsert many
 
@@ -108,7 +108,7 @@ const changed = await User.updateManyById([
 ]);
 ```
 
-- On SQL databases it writes one statement for each group. It does not set `@updatedAt`.
+- On SQL databases it writes one statement for each group. It sets `@updatedAt` on the items that change a column and do not carry it.
 - Ids can be numbers or text. Items without an `id` are skipped.
 - On SQL databases, a key that is not a field of the model throws. Relations are ignored.
 - A group that fails is logged, and the result counts the rows that changed. Inside a transaction, it is thrown.

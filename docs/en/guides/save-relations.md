@@ -35,7 +35,7 @@ const post = await new Post({ slug: 'third', title: 'Third', authorId: 1 }).crea
 await new Post({ id: post.id, author: { id: 2 } }).update();
 ```
 
-`update` turns `author: { id }` into `authorId`. It ignores `tags` and other lists, and new related objects.
+`update` turns `author: { id }` into `authorId`. It ignores new related objects, and `tags` and other lists unless you [ask for them](#add-links-to-an-existing-record).
 
 ## Add links to an existing record
 
@@ -45,6 +45,14 @@ await new Post({ id: post.id, author: { id: 2 } }).update();
 import { Post } from './entities';
 
 await Post.upsert({ slug: 'third', title: 'Third', authorId: 2, tags: [{ id: 1 }] });
+```
+
+On an instance, `update` does the same with `handleRelations: true`. It links the list relations as the batch methods do, join models included.
+
+```ts
+import { Post } from './entities';
+
+await new Post({ id: 3, tags: [{ id: 1 }] }).update({ handleRelations: true });
 ```
 
 It only adds links. It does not remove any.
@@ -61,15 +69,11 @@ await Post.upsertMany([{ slug: 'fifth', title: 'Fifth', authorId: 1, tags: [{ id
 - The library writes the records first and the links after. A link that fails is logged. Inside a [transaction](page:guides/use-transactions), it is thrown.
 - It finds each written record by its unique fields. Items without them get no links.
 - `handleRelations: false` turns this off.
-- On MongoDB, `upsertMany` does not write them.
 
 ## Join models
 
 The library treats a list relation as a join table when the id or a unique key of the related model is made of foreign keys, both of the relation back to your model and of another one. In the batch methods you then pass the ids of the records at the other end, and it creates the join rows.
 
 Any other related model is linked as it is, such as a `Book` with an `author` and a `publisher`. Before 3.1.4, a model with two single relations was taken for a join table.
-
-> [!WARNING]
-> On MySQL, outside a transaction, a join row that violates a foreign key is skipped without an error or a log.
 
 `create` on a single record does not build join rows. Create them with Prisma or with the entity of the join model.

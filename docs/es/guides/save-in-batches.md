@@ -27,12 +27,12 @@ Compare siempre el número con lo que esperaba.
 
 - Se quitan los elementos que repiten un valor único dentro de la lista. Se queda el primero.
 - Un grupo que falla se registra y sus registros no se cuentan. Dentro de una [transacción](page:guides/use-transactions), el error se lanza.
-- En PostgreSQL y MySQL, los registros que chocan se omiten.
-- En SQLite, SQL Server y MongoDB, un grupo con un choque se vuelve a escribir registro a registro y se dejan fuera los que chocan. Dentro de una transacción esto requiere `skipDuplicates: true`: sin ello, el choque lanza un error.
+- En PostgreSQL, los registros que chocan se omiten en la propia sentencia.
+- En las demás bases de datos, un grupo con un choque se vuelve a escribir registro a registro y se dejan fuera los que chocan. Dentro de una transacción esto requiere `skipDuplicates: true`, salvo en MySQL: sin ello, el choque lanza un error.
+- En MongoDB dentro de una transacción, `skipDuplicates` busca los registros guardados antes de escribir.
 - Dentro de una transacción, pase `skipDuplicates: true` si espera choques.
 
-> [!WARNING]
-> En MySQL, `skipDuplicates` también omite las filas que violan una clave foránea, sin error. Ocurre lo mismo cuando un grupo se vuelve a enviar tras un choque. Compare el número.
+Una fila que viola una clave foránea no es un choque: se registra, o se lanza dentro de una transacción.
 
 ## Upsert de muchos
 
@@ -108,7 +108,7 @@ const changed = await User.updateManyById([
 ]);
 ```
 
-- En bases de datos SQL escribe una sentencia por grupo. No asigna `@updatedAt`.
+- En bases de datos SQL escribe una sentencia por grupo. Asigna `@updatedAt` a los elementos que cambian una columna y no lo llevan.
 - Los identificadores pueden ser números o texto. Los elementos sin `id` se omiten.
 - En bases de datos SQL, una clave que no es un campo del modelo lanza un error. Las relaciones se ignoran.
 - Un grupo que falla se registra y el resultado cuenta las filas que cambiaron. Dentro de una transacción, el error se lanza.

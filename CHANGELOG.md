@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-28
+
+### Added
+
+- `update` accepts `handleRelations: true` to add the links of list relations. No link is removed.
+- A warning names the `@Property()` properties of a class that were written without `declare` and
+  lose the constructor values.
+
+### Changed
+
+- `deleteByFilter` and `updateByFilter` throw on an empty `like`, `startsWith` or `endsWith`, which
+  every value that is not `null` matches. Reads keep ignoring it.
+
+### Fixed
+
+- On MySQL, `createMany` and join rows no longer skip rows that violate a foreign key without a
+  trace: they are logged, or thrown inside a transaction.
+- On MongoDB, `createMany` with `skipDuplicates` failed on a collision inside a transaction.
+- Outside a transaction, one stored link lost the whole group of join rows on SQLite, SQL Server and
+  MongoDB.
+- On SQLite, `findByFilter` failed on a `notIn` list of 1,000 to 10,000 values.
+- `update` wrote the `updatedAt` that the instance had read back, so it did not move.
+- `updateManyById` did not set `@updatedAt` on SQL databases.
+- On MongoDB, `upsertMany` did not write the links of list relations.
+
 ## [3.1.4] - 2026-12-28
 
 ### Security

@@ -25,6 +25,7 @@ The library throws plain `Error` objects. It has no error codes. Errors from the
 | `Unknown field` | `updateManyById` or a raw `upsertMany` got a key that is not a field of the model, on SQL databases | Remove the key |
 | `Invalid filter value for` | `deleteByFilter` or `updateByFilter` got a filter value that cannot be applied | Pass a value or remove the key |
 | `Invalid search condition` | The same, for a search condition | Fix or remove the condition |
+| `matches every value` | An empty `like`, `startsWith` or `endsWith` in one of those writes | Pass a value, or remove the condition |
 | `Failed to create links in` | Inside a transaction, a row of a join model was not created | Check that both records exist |
 
 ## Logged, not thrown
@@ -37,7 +38,7 @@ These go to `console.error` and the call returns.
 | `deleteByFilter`, `updateByFilter`, when the database rejects the statement | `0` |
 | `deleteByIds` | The number of what did succeed |
 | `createMany`, `updateManyById`, outside a transaction | The number of what did succeed |
-| Links of list relations in `createMany` and `upsertMany`, outside a transaction | The call succeeds without them |
+| Links of list relations in `createMany`, `upsertMany` and `update`, outside a transaction | The call succeeds without them |
 | `upsertMany`, when some groups fail and others do not, outside a transaction | Counts of the groups that ran |
 
 Inside a [transaction](page:guides/use-transactions), the failures of the last three rows are thrown.

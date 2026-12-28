@@ -128,7 +128,7 @@ end
 
 | Elemento | Tipo | Código | Flujos |
 | --- | --- | --- | --- |
-| `BaseEntity.create` | method | `src/core/base-entity.ts:249` | main, A1, A2, A3 |
+| `BaseEntity.create` | method | `src/core/base-entity.ts:251` | main, A1, A2, A3 |
 | `BaseEntityBatch.createMany` | method | `src/core/base-entity-batch.ts:118` | main, A1, A2, A3 |
 | `DataUtils.processRelations` | method | `src/core/data-utils.ts:152` | main, A1, A2, A3 |
 | `DataUtils.applyManyToManyRelations` | method | `src/core/data-utils.ts:423` | main, A1, A2, A3 |
@@ -137,7 +137,7 @@ end
 
 | Elemento | Ubicación | Verificado |
 | --- | --- | --- |
-| `BaseEntity.create` | `src/core/base-entity.ts:249` | leído |
+| `BaseEntity.create` | `src/core/base-entity.ts:251` | leído |
 | `BaseEntityBatch.createMany` | `src/core/base-entity-batch.ts:118` | leído |
 | `DataUtils.processRelations` | `src/core/data-utils.ts:152` | leído |
 | `DataUtils.applyManyToManyRelations` | `src/core/data-utils.ts:423` | leído |

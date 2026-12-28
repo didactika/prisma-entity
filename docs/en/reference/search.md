@@ -34,7 +34,7 @@ On a nullable field, order comparisons leave out `null` rows unless you set `orN
 
 In a read, a value that is `''`, `undefined` or `[]` removes the condition.
 
-`deleteByFilter` and `updateByFilter` remove nothing. `''`, `0` and `false` are values, so `like: ''` matches every value that is not `null`. An `undefined` or empty value, a `null` outside `equals`, an empty group or a condition that cannot be applied throws.
+`deleteByFilter` and `updateByFilter` remove nothing. `''`, `0` and `false` are values. An empty `like`, `startsWith` or `endsWith`, which every value matches, an `undefined` or empty value, a `null` outside `equals`, an empty group or a condition that cannot be applied throws.
 
 ## Modifiers
 
@@ -85,10 +85,10 @@ On MongoDB, a path into an embedded document works as a path into a relation.
 
 ## Long lists
 
-In `findByFilter`, an `in` or `notIn` list with more than 10,000 values is split into several queries, and their results are combined. `orderBy`, `pagination` and `onlyOne` then apply in memory, so sorting works on fields of the record only. Only the first such list is split.
+In `findByFilter`, an `in` or `notIn` list with more than 10,000 values is split into several queries, and their results are combined. A negated list is split earlier on SQLite, over 900 values, and on SQL Server, over 2,000. `orderBy`, `pagination` and `onlyOne` then apply in memory, so sorting works on fields of the record only. Only the first such list is split.
 
 Across a relation with many records, a list is not split when that would change its meaning: `notIn` with `some` or `none`, and `in` with `every`. The query then goes to the database as it is.
 
-On SQLite, a `notIn` list of 1,000 to 10,000 values can exceed the parameters that a query accepts.
+On SQLite, a `notIn` list of 1,000 values or more that is not split exceeds the parameters that a query accepts, as in `deleteByFilter` and `updateByFilter`.
 
 Before 3.1.4, a long `notIn` returned wrong rows, and a split search ignored pagination.

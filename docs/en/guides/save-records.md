@@ -31,10 +31,9 @@ const record = await new User({ email: 'barbara@example.com', name: 'Barbara' })
 await new User({ id: record.id, name: 'Barbara Liskov' }).update();
 ```
 
-> [!WARNING]
-> Do not build the instance from a record that you read and then call `update`. It writes back every field, `updatedAt` included, so `updatedAt` keeps the old value.
+`update` writes every field that the instance carries. An `@updatedAt` value equal to the stored one is left out, so Prisma writes the current time. To check it, `update` reads the record first when the instance carries that field.
 
-`update` writes scalar fields and links a single related record. It ignores lists of related records. See [Save relations](page:guides/save-relations).
+`update` writes scalar fields and links a single related record. It ignores lists of related records unless you pass `handleRelations: true`. See [Save relations](page:guides/save-relations).
 
 `createdAt` is never written by `update`.
 
@@ -83,4 +82,4 @@ await User.deleteByFilter({ email: 'temp@example.com' });
 Both return the number of records. When the database rejects the statement, they log the error and return `0`. When part of `filter` or `search` cannot be applied, such as an `undefined` value, they throw before writing.
 
 > [!CAUTION]
-> An empty filter with no search matches every record. `like: ''` matches every value that is not `null`.
+> An empty filter with no search matches every record.

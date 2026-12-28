@@ -14,17 +14,19 @@ Solution: call it in the module that creates the client, and import that module 
 
 Cause: the property is a class field without `declare`.
 
-Solution: declare it as in [Define an entity](page:guides/define-an-entity#why-declare-matters).
+The first `create`, `update`, `toObject` or `toJson` of such a class writes a warning with the names of the properties.
+
+Solution: declare them as in [Define an entity](page:guides/define-an-entity#why-declare-matters).
 
 ## A read returns everything, or a write changes too much
 
-Cause: reads remove empty values from filters and searches. A write acts on every row with an empty filter and no search, and `like: ''` matches every value that is not `null`.
+Cause: reads remove empty values from filters and searches. A write acts on every row with an empty filter and no search.
 
 Solution: check the values before the call. See [Security](page:concepts/security#filters-that-match-everything).
 
 ## `Invalid filter value for` or `Invalid search condition`
 
-Cause: `deleteByFilter` or `updateByFilter` got a value that would be left out of the query, such as `undefined` or an empty list.
+Cause: `deleteByFilter` or `updateByFilter` got a value that would be left out of the query, such as `undefined` or an empty list, or an empty `like`, `startsWith` or `endsWith`, which every value matches.
 
 Solution: pass a value, or remove the condition from the call.
 
@@ -40,17 +42,11 @@ Cause: repeated items were removed, records collided with stored ones, or a grou
 
 Solution: see [Create many](page:guides/save-in-batches#create-many).
 
-## `update` leaves `updatedAt` as it was
-
-Cause: the instance carries the old `updatedAt`.
-
-Solution: pass only `id` and the changed fields.
-
 ## `update` does not change a list relation
 
-Cause: `update` ignores lists of related records.
+Cause: `update` ignores lists of related records unless you ask for them.
 
-Solution: see [Save relations](page:guides/save-relations#add-links-to-an-existing-record).
+Solution: pass `handleRelations: true`. See [Save relations](page:guides/save-relations#add-links-to-an-existing-record).
 
 ## A date filter misses rows on SQLite
 
@@ -76,8 +72,8 @@ Cause: a new row lacks a required field.
 
 Solution: pass the field, or give it a default in the schema.
 
-## On SQLite, a long `notIn` search fails
+## On SQLite, a long `notIn` fails
 
-Cause: a list of 1,000 to 10,000 values can exceed the parameters that SQLite accepts in a query.
+Cause: a list of 1,000 values or more exceeds the parameters that SQLite accepts in a query. `findByFilter` splits it, but not in a write, across a relation with many records, or when it is the second long list of a search.
 
-Solution: keep the list under 1,000 values.
+Solution: keep such a list under 1,000 values.

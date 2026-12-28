@@ -34,7 +34,7 @@ En un campo que admite nulos, las comparaciones de orden excluyen las filas `nul
 
 En una lectura, un valor `''`, `undefined` o `[]` elimina la condición.
 
-`deleteByFilter` y `updateByFilter` no eliminan nada. `''`, `0` y `false` son valores, así que `like: ''` coincide con todos los valores que no son `null`. Un valor `undefined` o vacío, un `null` fuera de `equals`, un grupo vacío o una condición que no se puede aplicar lanzan un error.
+`deleteByFilter` y `updateByFilter` no eliminan nada. `''`, `0` y `false` son valores. Un `like`, `startsWith` o `endsWith` vacío, con el que coincide cualquier valor, un valor `undefined` o vacío, un `null` fuera de `equals`, un grupo vacío o una condición que no se puede aplicar lanzan un error.
 
 ## Modificadores
 
@@ -85,10 +85,10 @@ En MongoDB, una ruta hacia un documento embebido funciona como una ruta hacia un
 
 ## Listas largas
 
-En `findByFilter`, una lista `in` o `notIn` con más de 10 000 valores se divide en varias consultas y se combinan sus resultados. `orderBy`, `pagination` y `onlyOne` se aplican entonces en memoria, así que la ordenación solo funciona con campos del propio registro. Solo se divide la primera lista así.
+En `findByFilter`, una lista `in` o `notIn` con más de 10 000 valores se divide en varias consultas y se combinan sus resultados. Una lista negada se divide antes en SQLite, por encima de 900 valores, y en SQL Server, por encima de 2 000. `orderBy`, `pagination` y `onlyOne` se aplican entonces en memoria, así que la ordenación solo funciona con campos del propio registro. Solo se divide la primera lista así.
 
 A través de una relación con muchos registros, una lista no se divide cuando eso cambiaría su sentido: `notIn` con `some` o `none`, e `in` con `every`. La consulta llega entonces a la base de datos tal cual.
 
-En SQLite, una lista `notIn` de 1 000 a 10 000 valores puede superar los parámetros que admite una consulta.
+En SQLite, una lista `notIn` de 1 000 valores o más que no se divide supera los parámetros que admite una consulta, como en `deleteByFilter` y `updateByFilter`.
 
 Antes de la 3.1.4, un `notIn` largo devolvía filas erróneas y una búsqueda dividida ignoraba la paginación.

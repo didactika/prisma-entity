@@ -89,14 +89,14 @@ state "defineEntity" as defineEntity {
 
 | Element | Kind | Code target | Flows |
 | --- | --- | --- | --- |
-| `BaseEntity.initializeProperties` | method | `src/core/base-entity.ts:50` | main, A1 |
+| `BaseEntity.initializeProperties` | method | `src/core/base-entity.ts:52` | main, A1 |
 | `Property` | decorator | `src/core/decorators/property.decorator.ts:24` | main, A1 |
 
 ## Implementation
 
 | Element | Location | Verified |
 | --- | --- | --- |
-| `BaseEntity.initializeProperties` | `src/core/base-entity.ts:50` | read |
+| `BaseEntity.initializeProperties` | `src/core/base-entity.ts:52` | read |
 | `Property` | `src/core/decorators/property.decorator.ts:24` | read |
 
 ## Tests

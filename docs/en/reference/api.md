@@ -63,7 +63,7 @@ A subclass sets `static readonly model`. `tx` is a Prisma transaction client.
 | `concurrency` | The same | The pool size | Groups at the same time |
 | `tx` | The same | None | Transaction to use. See [Use transactions](page:guides/use-transactions#use-your-own-transaction) |
 | `skipDuplicates` | `createMany` | `false` | Skip records that collide. See [Create many](page:guides/save-in-batches#create-many) |
-| `handleRelations` | `createMany`, `upsertMany` | `true` | Write the links of list relations |
+| `handleRelations` | `createMany`, `upsertMany`, `update` | `true`, `false` in `update` | Write the links of list relations |
 | `keyTransformTemplate` | `createMany`, `upsert`, `upsertMany` | `name => name + 'Id'` | Name of the foreign key of a relation |
 | `useRawQuery` | `upsertMany` | The global setting | Raw SQL or Prisma calls |
 | `hooks` | `upsertMany` | None | `before` and `after` |

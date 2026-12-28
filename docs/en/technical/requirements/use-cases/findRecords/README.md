@@ -132,8 +132,8 @@ end
 
 | Element | Kind | Code target | Flows |
 | --- | --- | --- | --- |
-| `BaseEntity.findByFilter` | method | `src/core/base-entity.ts:127` | main, A1, A2, A3 |
-| `BaseEntity.countByFilter` | method | `src/core/base-entity.ts:148` | main, A1, A2, A3 |
+| `BaseEntity.findByFilter` | method | `src/core/base-entity.ts:129` | main, A1, A2, A3 |
+| `BaseEntity.countByFilter` | method | `src/core/base-entity.ts:150` | main, A1, A2, A3 |
 | `BaseEntityQuery.findByFilter` | method | `src/core/base-entity-query.ts:47` | main, A1, A2, A3 |
 | `SearchResolver.resolve` | method | `src/core/search-resolver.ts:65` | main, A1, A2, A3 |
 | `ModelUtils.getIncludesTree` | method | `src/core/model-utils.ts:392` | main, A1, A2, A3 |
@@ -142,8 +142,8 @@ end
 
 | Element | Location | Verified |
 | --- | --- | --- |
-| `BaseEntity.findByFilter` | `src/core/base-entity.ts:127` | read |
-| `BaseEntity.countByFilter` | `src/core/base-entity.ts:148` | read |
+| `BaseEntity.findByFilter` | `src/core/base-entity.ts:129` | read |
+| `BaseEntity.countByFilter` | `src/core/base-entity.ts:150` | read |
 | `BaseEntityQuery.findByFilter` | `src/core/base-entity-query.ts:47` | read |
 | `SearchResolver.resolve` | `src/core/search-resolver.ts:65` | read |
 | `ModelUtils.getIncludesTree` | `src/core/model-utils.ts:392` | read |

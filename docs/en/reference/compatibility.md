@@ -24,10 +24,9 @@ order: 5
 
 Differences by database:
 
-- PostgreSQL and MySQL skip collisions in `createMany` within the statement. SQLite, SQL Server and MongoDB write the group again one record at a time.
-- On MySQL, `createMany` with `skipDuplicates` also hides foreign key violations.
-- On SQLite, a `notIn` list of 1,000 to 10,000 values can exceed the parameters of a query.
-- `upsertMany` writes raw SQL on SQL databases. On MongoDB it uses Prisma calls and does not write the links of list relations.
+- PostgreSQL skips collisions in `createMany` within the statement. The other databases write the group again one record at a time.
+- SQLite accepts fewer parameters in a query than a long `notIn` needs. See [Long lists](page:reference/search#long-lists).
+- `upsertMany` writes raw SQL on SQL databases. On MongoDB it uses Prisma calls.
 - JSON filtering depends on the database. See [Search](page:reference/search#json-columns-and-embedded-documents).
 - MongoDB needs a replica set for transactions, as Prisma requires.
 

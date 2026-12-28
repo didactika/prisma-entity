@@ -130,8 +130,8 @@ end
 
 | Element | Kind | Code target | Flows |
 | --- | --- | --- | --- |
-| `BaseEntity.upsert` | method | `src/core/base-entity.ts:324` | main, A1, A2, A3 |
-| `BaseEntityBatch.upsertMany` | method | `src/core/base-entity-batch.ts:419` | main, A1, A2, A3 |
+| `BaseEntity.upsert` | method | `src/core/base-entity.ts:327` | main, A1, A2, A3 |
+| `BaseEntityBatch.upsertMany` | method | `src/core/base-entity-batch.ts:447` | main, A1, A2, A3 |
 | `executeRawUpsertBatch` | function | `src/core/upsert-utils.ts:996` | main, A1, A2, A3 |
 | `executeMassivePostgresUpsert` | function | `src/core/upsert-utils.ts:763` | main, A1, A2, A3 |
 | `ModelUtils.getUniqueConstraints` | method | `src/core/model-utils.ts:498` | main, A1, A2, A3 |
@@ -140,8 +140,8 @@ end
 
 | Element | Location | Verified |
 | --- | --- | --- |
-| `BaseEntity.upsert` | `src/core/base-entity.ts:324` | read |
-| `BaseEntityBatch.upsertMany` | `src/core/base-entity-batch.ts:419` | read |
+| `BaseEntity.upsert` | `src/core/base-entity.ts:327` | read |
+| `BaseEntityBatch.upsertMany` | `src/core/base-entity-batch.ts:447` | read |
 | `executeRawUpsertBatch` | `src/core/upsert-utils.ts:996` | read |
 | `executeMassivePostgresUpsert` | `src/core/upsert-utils.ts:763` | read |
 | `ModelUtils.getUniqueConstraints` | `src/core/model-utils.ts:498` | read |

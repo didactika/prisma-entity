@@ -127,18 +127,18 @@ end
 
 | Element | Kind | Code target | Flows |
 | --- | --- | --- | --- |
-| `BaseEntity.update` | method | `src/core/base-entity.ts:560` | main, A1, A2, A3, A4 |
-| `BaseEntity.updateByFilter` | method | `src/core/base-entity.ts:713` | main, A1, A2, A3, A4 |
-| `BaseEntityBatch.updateManyById` | method | `src/core/base-entity-batch.ts:1642` | main, A1, A2, A3, A4 |
+| `BaseEntity.update` | method | `src/core/base-entity.ts:568` | main, A1, A2, A3, A4 |
+| `BaseEntity.updateByFilter` | method | `src/core/base-entity.ts:789` | main, A1, A2, A3, A4 |
+| `BaseEntityBatch.updateManyById` | method | `src/core/base-entity-batch.ts:1670` | main, A1, A2, A3, A4 |
 | `BaseEntityHelpers.buildUpdateQuery` | method | `src/core/base-entity-helpers.ts:378` | main, A1, A2, A3, A4 |
 
 ## Implementation
 
 | Element | Location | Verified |
 | --- | --- | --- |
-| `BaseEntity.update` | `src/core/base-entity.ts:560` | read |
-| `BaseEntity.updateByFilter` | `src/core/base-entity.ts:713` | read |
-| `BaseEntityBatch.updateManyById` | `src/core/base-entity-batch.ts:1642` | read |
+| `BaseEntity.update` | `src/core/base-entity.ts:568` | read |
+| `BaseEntity.updateByFilter` | `src/core/base-entity.ts:789` | read |
+| `BaseEntityBatch.updateManyById` | `src/core/base-entity-batch.ts:1670` | read |
 | `BaseEntityHelpers.buildUpdateQuery` | `src/core/base-entity-helpers.ts:378` | read |
 
 ## Tests
