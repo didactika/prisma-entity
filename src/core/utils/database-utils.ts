@@ -91,10 +91,14 @@ export function getDatabaseProvider(prisma?: PrismaClient): DatabaseProvider {
     const client = prisma || getPrismaInstance();
     
     // Try to get provider from Prisma internal configuration
-    const datasources = (client as any)._engineConfig?.datasources;
-    
-    if (datasources && Array.isArray(datasources) && datasources.length > 0) {
-        const provider = datasources[0].activeProvider;
+    const internals = client as any;
+    const candidates = [
+        internals._activeProvider,
+        internals._engineConfig?.activeProvider,
+        internals._engineConfig?.datasources?.[0]?.activeProvider,
+    ];
+
+    for (const provider of candidates) {
         if (provider && isValidProvider(provider)) {
             return provider as DatabaseProvider;
         }
@@ -177,7 +181,7 @@ export function getDatabaseDialect(prisma?: PrismaClient): DatabaseDialect {
 }
 
 /**
- * Quotes an identifier according to the database dialect
+ * Quotes an identifier according to the database dialect, doubling any quote character inside it
  * 
  * @param identifier - The identifier to quote (table name, column name, etc.)
  * @param prisma - Optional PrismaClient instance
@@ -195,7 +199,8 @@ export function getDatabaseDialect(prisma?: PrismaClient): DatabaseDialect {
 export function quoteIdentifier(identifier: string, prisma?: PrismaClient): string {
     const dialect = getDatabaseDialect(prisma);
     if (!dialect.identifierQuote) return identifier;
-    return `${dialect.identifierQuote}${identifier}${dialect.identifierQuote}`;
+    const quote = dialect.identifierQuote;
+    return `${quote}${identifier.split(quote).join(quote + quote)}${quote}`;
 }
 
 /**

@@ -86,6 +86,56 @@ export default  class SearchUtils {
     }
 
     /**
+     * Translates a filter without ever dropping part of it, for operations that write
+     *
+     * @param input - Plain object with field values to filter by
+     * @param modelInfo - Optional Prisma model information for relation detection
+     * @param path - Dotted path of `input` within the filter, for error messages
+     * @returns Prisma-compatible filter object, empty only when `input` is empty
+     * @throws Error if a value is `undefined`, or an empty array, empty object or unsupported type
+     * @internal
+     *
+     * @remarks
+     * Unlike {@link applyDefaultFilters}, empty strings filter by that value.
+     */
+    public static applyStrictFilters(
+        input: Record<string, any>,
+        modelInfo?: any,
+        path: string = ""
+    ): Record<string, any> {
+        const output: Record<string, any> = {};
+
+        for (const [key, value] of Object.entries(input)) {
+            const name = path ? `${path}.${key}` : key;
+
+            if (value === null || ["string", "number", "boolean", "bigint"].includes(typeof value) || value instanceof Date) {
+                ObjectUtils.assign(output, key, { equals: value });
+                continue;
+            }
+
+            if (Array.isArray(value) && value.length > 0 && !value.includes(undefined)) {
+                ObjectUtils.assign(output, key, { hasEvery: value });
+                continue;
+            }
+
+            if (typeof value === "object" && !Array.isArray(value)) {
+                const nestedModelInfo = modelInfo ? this.getRelationModelInfo(key, modelInfo) : undefined;
+                const nested = this.applyStrictFilters(value, nestedModelInfo, name);
+
+                if (Object.keys(nested).length > 0) {
+                    const quantifier = modelInfo && this.isArrayRelation(key, modelInfo) ? "some" : "is";
+                    ObjectUtils.assign(output, key, { [quantifier]: nested });
+                    continue;
+                }
+            }
+
+            throw new Error(`Invalid filter value for "${name}": it would be left out of the query.`);
+        }
+
+        return output;
+    }
+
+    /**
      * Builds a default condition based on value type
      * 
      * @param value - The value to create a condition for

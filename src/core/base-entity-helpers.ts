@@ -1,8 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import DataUtils from "./data-utils";
 import ModelUtils from "./model-utils";
-import { getPrismaInstance } from './config';
-import { quoteIdentifier, formatBoolean, getDatabaseProviderCached } from "./utils/database-utils";
+import { getPrismaInstance, isPrismaConfigured } from './config';
+import { quoteIdentifier, formatBoolean, getDatabaseProviderCached, type DatabaseProvider } from "./utils/database-utils";
 import { isObject, shouldSkipField as validationShouldSkipField } from "./utils/validation-utils";
 
 /**
@@ -283,7 +283,7 @@ export default class BaseEntityHelpers {
                     Object.entries(processed).filter(([key, val]) => {
                         if (key === 'id') return true;
                         if (val === undefined) return false;
-                        if (val === null) return true;
+                        if (val === null || val instanceof Date) return true;
                         if (Array.isArray(val)) return true;
                         // Allow JSON fields (plain objects)
                         if (jsonFields.has(key) && typeof val === 'object') return true;
@@ -292,6 +292,47 @@ export default class BaseEntityHelpers {
                     })
                 );
             });
+    }
+
+    /**
+     * Rejects items carrying a key that is not a field of the model.
+     *
+     * @remarks
+     * Keys naming a relation are accepted, and left out of the SQL by the callers. Keys whose
+     * value is `undefined` are ignored. Without field information nothing is checked.
+     *
+     * @param items - Items about to be turned into columns
+     * @param modelInfo - Model information from Prisma
+     * @throws Error naming the model and the unknown field
+     * @internal
+     */
+    public static assertKnownFields(items: ReadonlyArray<Record<string, unknown>>, modelInfo?: any): void {
+        if (!modelInfo?.fields?.length) return;
+
+        const known = new Set<string>(modelInfo.fields.map((field: any) => field.name));
+        known.add('id');
+
+        for (const item of items) {
+            for (const [key, value] of Object.entries(item)) {
+                if (value !== undefined && !known.has(key)) {
+                    throw new Error(`Unknown field "${key}" in model "${modelInfo.name}".`);
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the names of the relation fields of a model, which never map to a column.
+     *
+     * @param modelInfo - Model information from Prisma
+     * @internal
+     */
+    public static getRelationFieldNames(modelInfo?: any): Set<string> {
+        return new Set<string>(
+            (modelInfo?.fields ?? [])
+                .filter((field: any) => field.kind === 'object')
+                .map((field: any) => field.name)
+        );
     }
 
     /**
@@ -304,6 +345,7 @@ export default class BaseEntityHelpers {
      * @param tableName - Name of the database table
      * @param modelInfo - Model information from Prisma
      * @returns Object with query string and set of IDs in batch
+     * @throws Error if an item carries a key that is not a field of the model
      * 
      * @example
      * ```typescript
@@ -341,17 +383,19 @@ export default class BaseEntityHelpers {
         query: string | null;
         idsInBatch: Set<number>;
     } {
-        const prisma = getPrismaInstance();
-        const updates: Record<string, Record<number, any>> = {};
-        const ids = new Set<number>();
-        const fieldsToUpdate = new Set<string>();
+        this.assertKnownFields(batch, modelInfo);
 
-        const fieldMap: Record<string, string> = {};
+        const prisma = getPrismaInstance();
+        const relationFields = this.getRelationFieldNames(modelInfo);
+        const updates = new Map<string, Map<number | string, unknown>>();
+        const ids = new Set<number>();
+
+        const fieldMap = new Map<string, string>();
         const jsonFields = new Set<string>();
         if (modelInfo?.fields) {
             modelInfo.fields.forEach((field: any) => {
                 const fieldName = field.name;
-                fieldMap[fieldName] = field.dbName || fieldName;
+                fieldMap.set(fieldName, field.dbName || fieldName);
                 // Track JSON fields
                 if (field.kind === 'scalar' && (field.type === 'Json' || field.type === 'Bytes')) {
                     jsonFields.add(fieldName);
@@ -360,55 +404,57 @@ export default class BaseEntityHelpers {
         }
 
         for (const item of batch) {
-            const itemId = parseInt(String(item.id));
-            if (!itemId || isNaN(itemId)) continue;
+            const itemId = item.id;
+            if (itemId === undefined || itemId === null || itemId === '' || Number.isNaN(itemId)) continue;
 
             ids.add(itemId);
 
             for (const [key, value] of Object.entries(item)) {
-                if (key === 'id' || value === undefined) continue;
+                if (key === 'id' || value === undefined || relationFields.has(key)) continue;
 
-                fieldsToUpdate.add(key);
-                if (!updates[key]) updates[key] = {};
-                updates[key][itemId] = value;
+                let fieldUpdates = updates.get(key);
+                if (!fieldUpdates) {
+                    fieldUpdates = new Map();
+                    updates.set(key, fieldUpdates);
+                }
+                fieldUpdates.set(itemId, value);
             }
         }
 
-        if (fieldsToUpdate.size === 0 || ids.size === 0) {
+        if (updates.size === 0 || ids.size === 0) {
             return { query: null, idsInBatch: ids };
         }
 
         const provider = getDatabaseProviderCached(prisma);
 
         // Pre-allocate array for better performance
-        const setClauses: string[] = new Array(fieldsToUpdate.size);
+        const setClauses: string[] = new Array(updates.size);
         let clauseIndex = 0;
 
         // Cache quoted identifiers to avoid repeated calls
         const quotedId = quoteIdentifier('id', prisma);
 
-        for (const field of fieldsToUpdate) {
-            const fieldUpdates = updates[field];
+        for (const [field, fieldUpdates] of updates) {
             const isJsonField = jsonFields.has(field);
 
             // Use array and join instead of repeated string concatenation
             const whenClauses: string[] = [];
-            for (const [id, value] of Object.entries(fieldUpdates)) {
+            for (const [id, value] of fieldUpdates) {
                 let escapedValue = this.escapeValue(value, prisma, isJsonField);
                 // For PostgreSQL JSON fields, cast the value to JSONB
                 if (isJsonField && provider === 'postgresql') {
                     escapedValue = `${escapedValue}::jsonb`;
                 }
-                whenClauses.push(`        WHEN ${id} THEN ${escapedValue}`);
+                whenClauses.push(`        WHEN ${this.escapeValue(id, prisma)} THEN ${escapedValue}`);
             }
 
             // Use the mapped database column name
-            const dbColumnName = fieldMap[field] || field;
+            const dbColumnName = fieldMap.get(field) || field;
             const quotedColumn = quoteIdentifier(dbColumnName, prisma);
             setClauses[clauseIndex++] = `    ${quotedColumn} = CASE ${quotedId}\n${whenClauses.join('\n')}\n        ELSE ${quotedColumn}\n    END`;
         }
 
-        const idList = Array.from(ids).join(', ');
+        const idList = Array.from(ids, id => this.escapeValue(id, prisma)).join(', ');
         const quotedTableName = quoteIdentifier(tableName, prisma);
 
         const query = `UPDATE ${quotedTableName}
@@ -449,8 +495,7 @@ export default class BaseEntityHelpers {
         }
 
         if (typeof value === 'string') {
-            const escaped = value.replace(/'/g, "''").replace(/\\/g, '\\\\');
-            return `'${escaped}'`;
+            return this.quoteString(value, this.getEscapeProvider(prisma));
         }
 
         if (typeof value === 'boolean') {
@@ -458,11 +503,14 @@ export default class BaseEntityHelpers {
         }
 
         if (typeof value === 'number') {
-            return isNaN(value) ? 'NULL' : String(value);
+            return Number.isFinite(value) ? String(value) : 'NULL';
         }
 
         if (value instanceof Date) {
-            return `'${value.toISOString().slice(0, 19).replace('T', ' ')}'`;
+            const iso = value.toISOString();
+            return this.getEscapeProvider(prisma) === 'sqlite'
+                ? String(value.getTime())
+                : `'${iso.slice(0, 23).replace('T', ' ')}'`;
         }
 
         if (Array.isArray(value)) {
@@ -472,32 +520,19 @@ export default class BaseEntityHelpers {
             }
 
             // Otherwise, treat as scalar array (PostgreSQL, etc.)
-            const provider = prisma ? getDatabaseProviderCached(prisma) : 'sqlite';
+            const provider = this.getEscapeProvider(prisma);
 
             if (provider === 'postgresql') {
                 // PostgreSQL native arrays use ARRAY constructor or array literal syntax
                 // For string arrays: ARRAY['value1', 'value2']
                 if (value.length === 0) return "ARRAY[]::text[]";
 
-                const escapedElements = value.map((v) => {
-                    if (typeof v === 'string') {
-                        // Only escape single quotes for PostgreSQL array elements
-                        return `'${v.replace(/'/g, "''")}'`;
-                    }
-                    return String(v);
-                });
-                return `ARRAY[${escapedElements.join(', ')}]`;
+                return `ARRAY[${value.map((v) => this.escapeValue(v, prisma)).join(', ')}]`;
             }
 
             // For other databases (MySQL stores arrays as JSON)
-            if (value.length === 0) return "''";
-            const escapedElements = value.map((v) => {
-                if (typeof v === 'string') {
-                    return v.replace(/'/g, "''").replace(/\\/g, '\\\\');
-                }
-                return String(v);
-            });
-            return `'${escapedElements.join(',')}'`;
+            const joined = value.map((v) => this.toArrayElementText(v)).join(',');
+            return this.quoteString(joined, provider);
         }
 
         // Handle JSON objects
@@ -505,7 +540,36 @@ export default class BaseEntityHelpers {
             return this.escapeJsonValue(value, prisma);
         }
 
-        return `'${String(value).replace(/'/g, "''").replace(/\\/g, '\\\\')}'`;
+        return this.quoteString(String(value), this.getEscapeProvider(prisma));
+    }
+
+    /**
+     * Provider whose literal syntax applies: the one of the configured client, or SQLite
+     * when there is no client to ask.
+     */
+    private static getEscapeProvider(prisma?: PrismaClient): DatabaseProvider {
+        if (prisma) return getDatabaseProviderCached(prisma);
+        return isPrismaConfigured() ? getDatabaseProviderCached() : 'sqlite';
+    }
+
+    /**
+     * Wraps text in a SQL string literal. Only MySQL treats the backslash as an escape character.
+     */
+    private static quoteString(value: string, provider: DatabaseProvider): string {
+        const quoted = value.replace(/'/g, "''");
+        return `'${provider === 'mysql' ? quoted.replace(/\\/g, '\\\\') : quoted}'`;
+    }
+
+    /**
+     * Text of one element of an array stored as a comma separated string.
+     */
+    private static toArrayElementText(value: unknown): string {
+        if (typeof value === 'string') return value;
+        if (value instanceof Date) return value.toISOString();
+        if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+            return String(value);
+        }
+        return JSON.stringify(value) ?? '';
     }
 
     /**
@@ -542,31 +606,6 @@ export default class BaseEntityHelpers {
      * ```
      */
     public static escapeJsonValue(value: any, prisma?: PrismaClient): string {
-        const provider = prisma ? getDatabaseProviderCached(prisma) : 'sqlite';
-        const jsonString = JSON.stringify(value);
-
-        if (provider === 'mysql') {
-            // For MySQL JSON fields:
-            // 1. Escape backslashes for SQL string literal (JSON already has them escaped)
-            // 2. Escape single quotes for SQL string literal
-            // This ensures: C:\path -> JSON: "C:\\path" -> SQL: 'C:\\\\path' -> MySQL JSON: C:\path
-            const escaped = jsonString
-                .replace(/\\/g, '\\\\')  // Escape backslashes first
-                .replace(/'/g, "''");     // Then escape single quotes
-            return `'${escaped}'`;
-        }
-
-        if (provider === 'postgresql') {
-            // For PostgreSQL JSONB fields:
-            // PostgreSQL handles JSON natively, so we only need to escape single quotes
-            // JSON.stringify already handles backslash escaping correctly
-            // This ensures: C:\path -> JSON: "C:\\path" -> SQL: '{"path":"C:\\path"}' -> PostgreSQL JSONB: C:\path
-            const escaped = jsonString.replace(/'/g, "''");
-            return `'${escaped}'`;
-        }
-
-        // Other databases - escape both quotes and backslashes
-        const escaped = jsonString.replace(/'/g, "''").replace(/\\/g, '\\\\');
-        return `'${escaped}'`;
+        return this.quoteString(JSON.stringify(value), this.getEscapeProvider(prisma));
     }
 }

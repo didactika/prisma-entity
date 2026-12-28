@@ -127,6 +127,19 @@ export async function runTransaction<T>(
 }
 
 /**
+ * Runs `fn` with `tx` as the active transaction, so that an explicit `{ tx }` also reaches the
+ * raw queries and relation writes made on its behalf. Without `tx`, just runs `fn`.
+ *
+ * @internal
+ */
+export function runWithTransactionClient<T>(
+    tx: TransactionClient | undefined,
+    fn: () => Promise<T>
+): Promise<T> {
+    return tx ? transactionStorage.run(tx, fn) : fn();
+}
+
+/**
  * Returns the currently active transactional client, or `null` if no
  * transaction is in progress in the current async context.
  *

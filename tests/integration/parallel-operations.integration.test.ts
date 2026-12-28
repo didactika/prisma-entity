@@ -600,7 +600,7 @@ describe('Parallel Batch Operations - Integration Tests', () => {
     });
 
     describe('Performance Comparison', () => {
-        it('should demonstrate speedup with parallel execution', async () => {
+        it('should create the same records in sequence and in parallel', async () => {
             if (!db.capabilities.supportsParallel) {
                 console.log(`⏭️  Skipping performance comparison on ${db.provider} (sequential only)`);
                 return;
@@ -616,7 +616,7 @@ describe('Parallel Batch Operations - Integration Tests', () => {
             // Sequential execution
             await db.clear();
             const seqStart = Date.now();
-            await TestUser.createMany(users, { skipDuplicates: false,
+            const seqCreated = await TestUser.createMany(users, { skipDuplicates: false,
                 parallel: false
             });
             const seqTime = Date.now() - seqStart;
@@ -624,7 +624,7 @@ describe('Parallel Batch Operations - Integration Tests', () => {
             // Parallel execution
             await db.clear();
             const parStart = Date.now();
-            await TestUser.createMany(users, { skipDuplicates: false,
+            const parCreated = await TestUser.createMany(users, { skipDuplicates: false,
                 parallel: true,
                 concurrency: db.capabilities.maxConcurrency
             });
@@ -641,10 +641,9 @@ describe('Parallel Batch Operations - Integration Tests', () => {
             recordMetrics('Sequential createMany', DATASET_SIZE, seqTime, 1, db.provider);
             recordMetrics('Parallel createMany', DATASET_SIZE, parTime, db.capabilities.maxConcurrency, db.provider);
 
-            // MongoDB has transaction overhead, so parallel may be slower for small datasets.
-            // On shared CI/containers, Postgres/MySQL can fluctuate as well.
-            const minSpeedup = db.provider === 'mongodb' ? 0.5 : 0.6;
-            expect(speedup).toBeGreaterThan(minSpeedup);
+            // The times are only reported: a few milliseconds on a shared runner prove nothing.
+            expect(seqCreated).toBe(DATASET_SIZE);
+            expect(parCreated).toBe(DATASET_SIZE);
         }, 40000);
     });
 

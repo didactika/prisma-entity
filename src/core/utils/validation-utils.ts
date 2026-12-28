@@ -189,3 +189,20 @@ export function shouldSkipField(key: string, value: any): boolean {
 
     return false;
 }
+
+/**
+ * Whether a value can be applied as it is to a query that writes, so that no part of it is
+ * discarded: not `undefined` or `null`, and no empty or partly undefined array or object.
+ * Empty strings, `0` and `false` qualify.
+ *
+ * @param value - The value to check
+ * @internal
+ */
+export function isApplicableValue(value: unknown): boolean {
+    if (value === undefined || value === null) return false;
+    if (Array.isArray(value)) return value.length > 0 && value.every(isApplicableValue);
+    if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return true;
+
+    const values = Object.values(value);
+    return values.length > 0 && values.every(entry => entry === null || isApplicableValue(entry));
+}
