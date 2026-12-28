@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-28
+
+### Added
+
+- A warning names the `@Property()` properties of a class that were written without `declare` and
+  lose the constructor values.
+
+### Changed
+
+- `deleteByFilter` throws on a `LIKE`, `STARTS_WITH` or `ENDS_WITH` search with an empty value, which
+  every value that is not `null` matches. Reads keep accepting it.
+
+### Fixed
+
+- On MySQL, `createMany` and join rows no longer skip rows that violate a foreign key without a
+  trace: they are logged, or thrown inside a transaction.
+- On MongoDB, `createMany` with `skipDuplicates` failed on a collision inside a transaction.
+- Outside a transaction, one stored link lost the whole group of join rows on SQLite, SQL Server and
+  MongoDB.
+- On SQLite, `findByFilter` failed on a `NOT_IN` list of 1,000 to 10,000 values.
+- `update` wrote the `updatedAt` that the instance had read back, so it did not move.
+- `updateManyById` did not set `@updatedAt` on SQL databases.
+- On MongoDB, `upsertMany` did not write the links of list relations.
+
 ## [2.1.3] - 2026-12-28
 
 ### Security

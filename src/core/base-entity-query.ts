@@ -281,7 +281,10 @@ export default class BaseEntityQuery {
         modelInfo: ModelInfo | null
     ): { searches: FindByFilterOptions.SearchOptions[]; intersects: boolean } | null {
         const lists = search?.listSearch ?? [];
-        const index = lists.findIndex(list => Array.isArray(list.values) && list.values.length > CHUNK_SIZE);
+        const provider = isPrismaConfigured() ? getDatabaseProviderCached(getPrismaInstance()) : null;
+        const negatedSize = (provider && NEGATED_CHUNK_SIZES[provider]) || CHUNK_SIZE;
+        const sizeOf = (mode: string | undefined): number => (mode === "NOT_IN" ? negatedSize : CHUNK_SIZE);
+        const index = lists.findIndex(list => Array.isArray(list.values) && list.values.length > sizeOf(list.mode));
         if (index === -1) return null;
 
         const list = lists[index];
@@ -299,6 +302,7 @@ export default class BaseEntityQuery {
             });
 
             if (crossesList || (list.grouping === "or" && keys.length > 1)) {
+                if (list.values.length <= CHUNK_SIZE) return null;
                 throw new Error(
                     `listSearch ${list.mode} takes at most ${CHUNK_SIZE} values on a to-many relation ` +
                     `or on several keys grouped with "or".`
@@ -306,10 +310,7 @@ export default class BaseEntityQuery {
             }
         }
 
-        const provider = isPrismaConfigured() ? getDatabaseProviderCached(getPrismaInstance()) : null;
-        const size = list.mode === "NOT_IN"
-            ? (provider && NEGATED_CHUNK_SIZES[provider]) || CHUNK_SIZE
-            : CHUNK_SIZE;
+        const size = sizeOf(list.mode);
 
         const searches: FindByFilterOptions.SearchOptions[] = [];
         for (let start = 0; start < list.values.length; start += size) {
