@@ -53,7 +53,9 @@ export default  class SearchUtils {
      * - Arrays → { hasEvery: value }
      * - Nested objects → { is: {...} } for single relations
      * - Nested objects → { some: {...} } for array relations (when modelInfo provided)
-     * - Skips null, undefined, empty strings, and empty arrays
+     * - Skips undefined, empty strings, and empty arrays
+     * - `null` → { equals: null }, also inside a nested object
+     * - A nested object with one skipped value is skipped as a whole
      * 
      * @example
      * ```typescript
@@ -74,7 +76,7 @@ export default  class SearchUtils {
                 continue;
             }
 
-            if (!ConditionUtils.isValid(value)) continue;
+            if (!this.isApplicable(value)) continue;
 
             const condition = this.buildDefaultCondition(value, key, modelInfo);
             if (!condition) continue;
@@ -136,6 +138,19 @@ export default  class SearchUtils {
     }
 
     /**
+     * Whether a filter value can narrow a read, counting a nested `null` as a value
+     * @private
+     */
+    private static isApplicable(value: unknown): boolean {
+        if (typeof value !== "object" || value === null || Array.isArray(value) || value instanceof Date) {
+            return ConditionUtils.isValid(value);
+        }
+
+        const nested = Object.values(value);
+        return nested.length > 0 && nested.every(child => child === null || this.isApplicable(child));
+    }
+
+    /**
      * Builds a default condition based on value type
      * 
      * @param value - The value to create a condition for
@@ -166,7 +181,7 @@ export default  class SearchUtils {
             const nestedModelInfo = fieldName && modelInfo ? this.getRelationModelInfo(fieldName, modelInfo) : undefined;
             
             const nested = this.applyDefaultFilters(value, nestedModelInfo);
-            if (!ConditionUtils.isValid(nested)) return undefined;
+            if (Object.keys(nested).length === 0) return undefined;
 
             // Detectar si es una relación de array
             if (fieldName && modelInfo && this.isArrayRelation(fieldName, modelInfo)) {

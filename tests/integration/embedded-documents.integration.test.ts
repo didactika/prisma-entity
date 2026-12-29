@@ -374,4 +374,45 @@ describe('MongoDB embedded documents - Integration Tests', () => {
       expect(products.map(p => p.name)).toEqual(['Dos']);
     });
   });
+
+  describe('fields missing from the document', () => {
+    afterAll(() => {
+      if (runsHere) configurePrisma(prisma as any, { mongodb: { nullMatchesMissing: false } });
+    });
+
+    const names = async (filter: Partial<IProduct>, search?: any): Promise<string[]> =>
+      ((await Product.findByFilter(filter, search ? { search } : undefined)) as IProduct[]).map(p => p.name).sort();
+
+    beforeEach(async () => {
+      if (!runsHere) return;
+      configurePrisma(prisma as any, { mongodb: { nullMatchesMissing: true } });
+      await (prisma as any).product.create({ data: { name: 'Bare', sku: 'SKU-4' } });
+      await (prisma as any).product.create({ data: { name: 'Empty', sku: 'SKU-5', dimensions: null } });
+      await (prisma as any).product.create({ data: { name: 'Plain', sku: 'SKU-6', dimensions: { width: 1, height: 1 } } });
+    });
+
+    it('matches a missing embedded document as null', async () => {
+      if (!runsHere) return;
+
+      expect(await names({ dimensions: null })).toEqual(['Bare', 'Empty']);
+      expect(await names({}, { field: 'dimensions', isNull: true })).toEqual(['Bare', 'Empty']);
+    });
+
+    it('matches only stored nulls without mongodb.nullMatchesMissing', async () => {
+      if (!runsHere) return;
+      configurePrisma(prisma as any, { mongodb: { nullMatchesMissing: false } });
+
+      expect(await names({ dimensions: null })).toEqual(['Empty']);
+      expect(await names({}, { field: 'dimensions', isNull: true })).toEqual(['Empty']);
+      expect(await names({}, { field: 'dimensions.label', isNull: true })).toEqual(['Tres']);
+      expect(await Product.deleteByFilter({ dimensions: { label: null } } as any)).toBe(1);
+    });
+
+    it('matches a missing subfield only inside an existing embedded document', async () => {
+      if (!runsHere) return;
+
+      expect(await names({}, { field: 'dimensions.label', isNull: true })).toEqual(['Plain', 'Tres']);
+      expect(await Product.deleteByFilter({ dimensions: { label: null } } as any)).toBe(2);
+    });
+  });
 });

@@ -57,7 +57,7 @@ npm run prisma:test:push
 
 - `npm test` runs the default (SQLite) unit + integration suite.
 - `npm run test:unit` / `npm run test:integration` run one or the other.
-- `npm run test:mysql`, `test:postgresql`, `test:mongodb` run the integration suite
+- `npm run test:mysql`, `test:postgresql`, `test:sqlserver`, `test:mongodb` run the integration suite
   against that database via Docker Compose (`docker compose up -d <service>` first, or
   let the script start it for you).
 - `npm run test:all-databases` runs the full matrix.
@@ -65,14 +65,15 @@ npm run prisma:test:push
 
 The database scripts are `scripts/test-database.ps1` and `scripts/test-all-databases.ps1`, so
 they need PowerShell. `npm run docker:up`, `docker:down` and `docker:clean` start, stop and
-remove the containers, which listen on `localhost:3311` (MySQL), `localhost:5433` (PostgreSQL)
-and `localhost:27020` (MongoDB).
+remove the containers, which listen on `localhost:3311` (MySQL), `localhost:5433` (PostgreSQL),
+`localhost:14330` (SQL Server) and `localhost:27020` (MongoDB). The SQL Server container takes
+up to 2 GB of memory.
 
 Unit tests are in `tests/` and integration tests in `tests/integration/`. Some tests exercise
 failures, so a passing run also prints error messages: read the final summary.
 
 Add or update tests for any change in behavior. CI runs this same matrix — SQLite,
-MySQL, PostgreSQL and MongoDB — on every pull request and it must pass before merge.
+MySQL, PostgreSQL, SQL Server and MongoDB — on every pull request and it must pass before merge.
 That check used to only run at publish time, after the code had already been merged;
 it now runs where it can actually block a bad change.
 

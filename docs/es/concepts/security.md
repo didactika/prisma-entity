@@ -30,7 +30,7 @@ Acepte solo los campos que enumere, o construya el árbol usted mismo a partir d
 
 Las lecturas ignoran los valores vacíos. Si no queda nada, `findByFilter` devuelve todas las filas.
 
-- En `findByFilter` y `countByFilter`, `''`, `undefined` y `[]` se ignoran. Un objeto anidado con un solo valor vacío se ignora entero.
+- En `findByFilter` y `countByFilter`, `''`, `undefined` y `[]` se ignoran. Un objeto anidado con un solo valor vacío se ignora entero. `null` es un valor, también dentro de un objeto anidado.
 - `deleteByFilter` y `updateByFilter` nunca dejan fuera parte de `filter` ni de `search`. `''`, `0` y `false` se aplican como valores. `undefined`, una lista vacía, un objeto anidado vacío o una condición que no se puede aplicar lanzan un error.
 - Un `filter` vacío sin `search` sigue coincidiendo con todas las filas.
 - Un `like`, `startsWith` o `endsWith` vacío coincide con todos los valores que no son `null`, así que una escritura lo rechaza.

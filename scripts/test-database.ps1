@@ -1,10 +1,10 @@
 #!/usr/bin/env pwsh
 # Unified test script for any database
-# Usage: .\test-database.ps1 -Database <mysql|postgresql|mongodb|sqlite>
+# Usage: .\test-database.ps1 -Database <mysql|postgresql|sqlserver|mongodb|sqlite>
 
 param(
     [Parameter(Mandatory=$true)]
-    [ValidateSet('mysql', 'postgresql', 'mongodb', 'sqlite')]
+    [ValidateSet('mysql', 'postgresql', 'sqlserver', 'mongodb', 'sqlite')]
     [string]$Database
 )
 
@@ -115,6 +115,14 @@ function Wait-ForDatabase {
                         $lastError = "PostgreSQL readiness check failed with exit code $LASTEXITCODE"
                     }
                 }
+                'sqlserver' {
+                    $result = docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P Prisma_test_password1 -Q "SELECT 1" 2>&1
+                    if ($LASTEXITCODE -eq 0) {
+                        $ready = $true
+                    } else {
+                        $lastError = "SQL Server readiness check failed with exit code $LASTEXITCODE"
+                    }
+                }
                 'mongodb' {
                     $result = docker compose exec -T mongodb mongosh --quiet --eval "db.adminCommand('ping').ok" 2>&1
                     if ($LASTEXITCODE -eq 0 -and $result -match "1") {
@@ -213,6 +221,10 @@ try {
             'postgresql' {
                 $env:DATABASE_URL = "postgresql://prisma_test:prisma_test_password@localhost:5433/prisma_test"
                 $env:DATABASE_URL_POSTGRESQL = $env:DATABASE_URL
+            }
+            'sqlserver' {
+                $env:DATABASE_URL = "sqlserver://localhost:14330;database=prisma_test;user=sa;password=Prisma_test_password1;trustServerCertificate=true"
+                $env:DATABASE_URL_SQLSERVER = $env:DATABASE_URL
             }
             'mongodb' {
                 # Use directConnection without replicaSet for initialization

@@ -20,12 +20,16 @@ order: 5
 | MySQL 8.0 | Sí |
 | PostgreSQL 15 | Sí |
 | MongoDB 7 | Sí |
-| SQL Server | No. El código tiene una ruta para ella |
+| SQL Server 2022 | Sí |
 
 Diferencias según la base de datos:
 
 - PostgreSQL omite los choques de `createMany` en la propia sentencia. Las demás bases de datos vuelven a escribir el grupo registro a registro.
 - SQLite admite en una consulta menos parámetros de los que necesita un `notIn` largo. Consulte [Listas largas](page:reference/search#listas-largas).
+- El conector de SQL Server de Prisma 6 no tiene enumerados, ni listas de escalares, ni el tipo `Json`, así que nada de eso se prueba en él.
+- SQL Server admite 2 100 parámetros en una consulta. Consulte [Listas largas](page:reference/search#listas-largas).
+- SQL Server rechaza los esquemas con más de un camino de cascada hasta una tabla. Prisma pide `NoAction` en una de las relaciones.
+- En SQL Server, `upsertMany` no envía el valor de un id `autoincrement()` al insertar un registro. Lo genera la base de datos.
 - `upsertMany` escribe SQL directo en las bases de datos SQL. En MongoDB usa llamadas a Prisma.
 - El filtrado JSON depende de la base de datos. Consulte [Búsqueda](page:reference/search#columnas-json-y-documentos-embebidos).
 - MongoDB necesita un replica set para las transacciones, como exige Prisma.

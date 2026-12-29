@@ -87,6 +87,20 @@ export interface PrismaConfig {
      * override this with its own `insensitive` field.
      */
     caseInsensitiveSearch?: boolean;
+
+    /**
+     * Behaviour that applies to MongoDB only.
+     */
+    mongodb?: {
+        /**
+         * Whether `null`, `isNull` and `orNull` also match a field that the document does not have.
+         * Default: `false`
+         *
+         * @remarks
+         * Applies to find, count, update and delete. Planned to be `true` by default in 4.0.
+         */
+        nullMatchesMissing?: boolean;
+    };
 }
 
 /**
@@ -104,6 +118,7 @@ let globalConfig: PrismaConfig = {
     upsertManyUseRawQuery: true,
     upsertManyHooks: undefined,
     caseInsensitiveSearch: true,
+    mongodb: undefined,
 };
 
 /**
@@ -160,11 +175,23 @@ export function configurePrisma(prisma: PrismaClient, config?: PrismaConfig): vo
         if (config.upsertManyUseRawQuery !== undefined && typeof config.upsertManyUseRawQuery !== 'boolean') {
             throw new Error('upsertManyUseRawQuery must be a boolean');
         }
+
+        if (config.mongodb !== undefined) {
+            if (typeof config.mongodb !== 'object' || config.mongodb === null) {
+                throw new Error('mongodb must be an object');
+            }
+
+            const { nullMatchesMissing } = config.mongodb;
+            if (nullMatchesMissing !== undefined && typeof nullMatchesMissing !== 'boolean') {
+                throw new Error('mongodb.nullMatchesMissing must be a boolean');
+            }
+        }
         
         // Merge with global config
         globalConfig = {
             ...globalConfig,
             ...config,
+            mongodb: { ...globalConfig.mongodb, ...config.mongodb },
         };
     }
     
@@ -235,6 +262,7 @@ export function resetPrismaConfiguration(): void {
         upsertManyUseRawQuery: true,
         upsertManyHooks: undefined,
         caseInsensitiveSearch: true,
+        mongodb: undefined,
     };
 
     clearProviderCache();
@@ -260,6 +288,16 @@ export function isCaseInsensitiveSearch(): boolean {
 }
 
 
+
+/**
+ * Whether `null` conditions also match missing fields on MongoDB
+ *
+ * @returns The configured value, defaulting to `false`
+ * @internal
+ */
+export function isNullMatchingMissing(): boolean {
+    return globalConfig.mongodb?.nullMatchesMissing === true;
+}
 
 /**
  * Detect connection pool size from Prisma configuration

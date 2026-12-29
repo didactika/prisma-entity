@@ -1,7 +1,7 @@
 /**
  * Test Database Setup and Utilities
  * Provides utilities for setting up and tearing down test databases
- * Supports SQLite, MySQL, and PostgreSQL
+ * Supports SQLite, MySQL, PostgreSQL, SQL Server and MongoDB
  */
 
 import { getDatabaseProvider } from '../../src/core/utils/database-utils';
@@ -99,6 +99,7 @@ async function createPrismaClient(provider: DatabaseProvider): Promise<any> {
   const clientPaths: Record<string, string> = {
     mysql: '../../node_modules/.prisma/client-mysql/index.js',
     postgresql: '../../node_modules/.prisma/client-postgresql/index.js',
+    sqlserver: '../../node_modules/.prisma/client-sqlserver/index.js',
     mongodb: '../../node_modules/.prisma/client-mongodb/index.js',
   };
 
@@ -142,7 +143,7 @@ async function initializeDatabaseSchema(provider: DatabaseProvider): Promise<voi
 
 /**
  * Creates a new test database with automatic provider detection
- * Supports SQLite (default), MySQL, PostgreSQL, and MongoDB
+ * Supports SQLite (default), MySQL, PostgreSQL, SQL Server and MongoDB
  * 
  * @param logCapabilities - Whether to log detected capabilities (default: false)
  * @returns Test database configuration with client and cleanup function

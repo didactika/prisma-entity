@@ -1,0 +1,118 @@
+// This is your Prisma schema file for SQL Server testing
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/.prisma/client-sqlserver"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL_SQLSERVER")
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  age       Int?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  posts     Post[]
+  comments  Comment[]
+}
+
+model Post {
+  id        Int       @id @default(autoincrement())
+  title     String
+  content   String?
+  published Boolean   @default(false)
+  authorId  Int
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments  Comment[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([authorId])
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  text      String
+  postId    Int
+  // SQL Server rejects a second cascade path from User to Comment
+  post      Post     @relation(fields: [postId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  authorId  Int
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([postId])
+  @@index([authorId])
+}
+
+// The SQL Server connector has no scalar lists and no Json type, so Product lacks those columns
+model Product {
+  id         Int      @id @default(autoincrement())
+  name       String
+  sku        String   @unique
+  price      Float?
+  discount   Float?
+  weight     Decimal? @db.Decimal(10, 2)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// Explicit many-to-many relationship models for testing
+model Area {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  
+  subjects  AreasOnSubjects[]
+}
+
+model Subject {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  
+  areas     AreasOnSubjects[]
+}
+
+// Explicit join table with additional fields
+model AreasOnSubjects {
+  areaId    Int
+  subjectId Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  area      Area     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  
+  @@id([areaId, subjectId])
+  @@index([areaId])
+  @@index([subjectId])
+}
+
+model Job {
+  id           Int       @id @default(autoincrement())
+  type         String
+  status       String    @default("pending")
+  scheduledFor DateTime?
+  completedAt  DateTime?
+  payload      String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// TaskItem is left out: the SQL Server connector has no enums
+
+// Model with a string primary key
+model Token {
+  id        String    @id @default(uuid())
+  label     String
+  expiresAt DateTime?
+}

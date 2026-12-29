@@ -10,10 +10,16 @@ import { getPrismaInstance, isParallelEnabled, isPrismaConfigured } from "./conf
 import { getDatabaseProviderCached, type DatabaseProvider } from "./utils/database-utils";
 import { EntityPrismaModel } from "./structures/interfaces/entity.interface";
 import { shouldDisableParallel } from "./utils/transaction-utils";
+import { adaptNullConditions } from "./utils/null-condition-utils";
 
 type ModelInfo = ReturnType<typeof ModelUtils.getModelInformationCached>;
 
 const CHUNK_SIZE = 10000;
+
+/** Values a list may hold in one query where the parameter limit is below a chunk */
+const LIST_CHUNK_SIZES: Partial<Record<DatabaseProvider, number>> = {
+    sqlserver: 2000
+};
 
 /** Values a negated list may hold on providers that accept fewer parameters than a chunk */
 const NEGATED_CHUNK_SIZES: Partial<Record<DatabaseProvider, number>> = {
@@ -86,11 +92,14 @@ export default class BaseEntityQuery {
 
         // A condition carrying more values than the database can take in a single IN list is
         // split into one query per chunk, and the results merged.
-        const chunkPlan = options.search && isPrismaConfigured()
+        const provider = options.search && isPrismaConfigured()
+            ? getDatabaseProviderCached(getPrismaInstance())
+            : null;
+        const chunkPlan = options.search && provider
             ? SearchResolver.planChunks(
                 options.search,
-                CHUNK_SIZE,
-                NEGATED_CHUNK_SIZES[getDatabaseProviderCached(getPrismaInstance())] ?? CHUNK_SIZE,
+                LIST_CHUNK_SIZES[provider] ?? CHUNK_SIZE,
+                NEGATED_CHUNK_SIZES[provider] ?? CHUNK_SIZE,
                 modelInfo
             )
             : null;
@@ -104,6 +113,7 @@ export default class BaseEntityQuery {
                     modelInfo
                 ) as Record<string, unknown>;
             }
+            whereClause = adaptNullConditions(whereClause, modelInfo);
 
             const take: number | undefined = options.pagination?.take;
             const skip: number | undefined = options.pagination?.skip;
@@ -173,12 +183,14 @@ export default class BaseEntityQuery {
             return data;
         } else {
             const chunkWhereClauses = chunkPlan.searches.map(
-                chunkSearch =>
+                chunkSearch => adaptNullConditions(
                     SearchUtils.applySearchFilter(
                         whereClauseBase,
                         chunkSearch,
                         modelInfo
-                    ) as Record<string, unknown>
+                    ) as Record<string, unknown>,
+                    modelInfo
+                )
             );
 
             const useParallel =
@@ -293,10 +305,10 @@ export default class BaseEntityQuery {
             });
         }
 
-        const whereClause = SearchUtils.applyDefaultFilters(
-            filter,
+        const whereClause = adaptNullConditions(
+            SearchUtils.applyDefaultFilters(filter, modelInfo) as Record<string, unknown>,
             modelInfo
-        ) as Record<string, unknown>;
+        );
 
         return entityModel.count({ where: whereClause });
     }
@@ -405,7 +417,7 @@ export default class BaseEntityQuery {
             whereClause = SearchResolver.mergeStrict(whereClause, options.search, modelInfo);
         }
 
-        return whereClause;
+        return adaptNullConditions(whereClause, modelInfo);
     }
 
     private static sortResults<TModel extends object>(

@@ -32,6 +32,8 @@ One for each condition. Only `gte` and `lte` can go together.
 
 On a nullable field, order comparisons leave out `null` rows unless you set `orNull`.
 
+MongoDB leaves an optional field out of a document when no value is given for it. By default, `null`, `isNull` and `orNull` match only a stored `null`. With the option [`mongodb: { nullMatchesMissing: true }`](page:reference/configuration#options) they also match such a field, in the filters and searches of `findByFilter`, `updateByFilter` and `deleteByFilter`, and in the filter of `countByFilter`. A write by filter can then reach more records. Inside an embedded document, the document has to be there. Prisma cannot ask whether a `Json` field is missing, so on one only a stored `null` matches. The option is planned to be the default in 4.0.
+
 In a read, a value that is `''`, `undefined` or `[]` removes the condition.
 
 `deleteByFilter` and `updateByFilter` remove nothing. `''`, `0` and `false` are values. An empty `like`, `startsWith` or `endsWith`, which every value matches, an `undefined` or empty value, a `null` outside `equals`, an empty group or a condition that cannot be applied throws.
@@ -85,10 +87,12 @@ On MongoDB, a path into an embedded document works as a path into a relation.
 
 ## Long lists
 
-In `findByFilter`, an `in` or `notIn` list with more than 10,000 values is split into several queries, and their results are combined. A negated list is split earlier on SQLite, over 900 values, and on SQL Server, over 2,000. `orderBy`, `pagination` and `onlyOne` then apply in memory, so sorting works on fields of the record only. Only the first such list is split.
+In `findByFilter`, an `in` or `notIn` list with more than 10,000 values is split into several queries, and their results are combined. A negated list is split earlier on SQLite, over 900 values. On SQL Server every list is split over 2,000 values. `orderBy`, `pagination` and `onlyOne` then apply in memory, so sorting works on fields of the record only. Only the first such list is split.
 
 Across a relation with many records, a list is not split when that would change its meaning: `notIn` with `some` or `none`, and `in` with `every`. The query then goes to the database as it is.
 
 On SQLite, a `notIn` list of 1,000 values or more that is not split exceeds the parameters that a query accepts, as in `deleteByFilter` and `updateByFilter`.
+
+On SQL Server, `countByFilter`, `deleteByFilter` and `updateByFilter` do not split lists. A search with about 2,100 values or more fails there: `deleteByFilter` and `updateByFilter` log the error and return 0.
 
 Before 3.1.4, a long `notIn` returned wrong rows, and a split search ignored pagination.

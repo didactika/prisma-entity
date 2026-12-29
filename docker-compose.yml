@@ -1,5 +1,5 @@
 # Docker Compose for Testing Prisma Entity Framework
-# Provides MySQL and PostgreSQL databases for testing
+# Provides MySQL, PostgreSQL, SQL Server and MongoDB databases for testing
 services:
   mysql:
     image: mysql:8.0
@@ -9,6 +9,8 @@ services:
       MYSQL_DATABASE: prisma_test
       MYSQL_USER: prisma_test
       MYSQL_PASSWORD: prisma_test_password
+      # A zone other than UTC, so that a value written on the local clock shows in the tests
+      TZ: Europe/Madrid
     ports:
       - "3311:3306"
     volumes:
@@ -26,6 +28,8 @@ services:
     environment:
       POSTGRES_USER: prisma_test
       POSTGRES_PASSWORD: prisma_test_password
+      # A zone other than UTC, so that a value written on the local clock shows in the tests
+      TZ: Europe/Madrid
       POSTGRES_DB: prisma_test
     ports:
       - "5433:5432"
@@ -36,6 +40,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: prisma-ef-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: Prisma_test_password1
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+      # A zone other than UTC, so that a value written on the local clock shows in the tests
+      TZ: Europe/Madrid
+    mem_limit: 2g
+    ports:
+      - "14330:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-S", "localhost", "-U", "sa", "-P", "Prisma_test_password1", "-Q", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   mongodb:
     image: mongo:7
@@ -54,4 +79,5 @@ services:
 volumes:
   mysql_data:
   postgresql_data:
+  sqlserver_data:
   mongodb_data:

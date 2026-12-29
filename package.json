@@ -1,6 +1,6 @@
 {
   "name": "@didactika/prisma-entity",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "publishConfig": {
     "access": "public"
   },
@@ -26,6 +26,7 @@
     "test:verbose": "jest --verbose",
     "test:mysql": "powershell -ExecutionPolicy Bypass -File ./scripts/test-database.ps1 -Database mysql",
     "test:postgresql": "powershell -ExecutionPolicy Bypass -File ./scripts/test-database.ps1 -Database postgresql",
+    "test:sqlserver": "powershell -ExecutionPolicy Bypass -File ./scripts/test-database.ps1 -Database sqlserver",
     "test:mongodb": "powershell -ExecutionPolicy Bypass -File ./scripts/test-database.ps1 -Database mongodb",
     "test:sqlite": "powershell -ExecutionPolicy Bypass -File ./scripts/test-database.ps1 -Database sqlite",
     "test:all-databases": "powershell -ExecutionPolicy Bypass -File ./scripts/test-all-databases.ps1",
@@ -33,6 +34,7 @@
     "prisma:test:push": "prisma db push --schema=tests/prisma/schema.test.prisma",
     "prisma:mysql": "prisma generate --schema=tests/prisma/schema.mysql.prisma && prisma db push --schema=tests/prisma/schema.mysql.prisma --skip-generate",
     "prisma:postgresql": "prisma generate --schema=tests/prisma/schema.postgresql.prisma && prisma db push --schema=tests/prisma/schema.postgresql.prisma --skip-generate",
+    "prisma:sqlserver": "prisma generate --schema=tests/prisma/schema.sqlserver.prisma && prisma db push --schema=tests/prisma/schema.sqlserver.prisma --skip-generate",
     "prisma:mongodb": "prisma generate --schema=tests/prisma/schema.mongodb.prisma && prisma db push --schema=tests/prisma/schema.mongodb.prisma --skip-generate",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
@@ -83,6 +85,9 @@
     "ts-jest": "^29.4.15",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
   },
   "engines": {
     "node": ">=18.18"

@@ -77,7 +77,7 @@ try {
 
     # Initialize results tracking
     $results = @()
-    $databases = @('sqlite', 'mysql', 'postgresql', 'mongodb')
+    $databases = @('sqlite', 'mysql', 'postgresql', 'sqlserver', 'mongodb')
     $totalTests = $databases.Count
     $passedTests = 0
     $failedTests = 0
