@@ -3,7 +3,7 @@
  * Comprehensive database capability detection for test infrastructure
  */
 
-export type DatabaseProvider = 'sqlite' | 'mysql' | 'postgresql' | 'mongodb';
+export type DatabaseProvider = 'sqlite' | 'mysql' | 'postgresql' | 'sqlserver' | 'mongodb';
 
 /**
  * Comprehensive database capabilities interface
@@ -80,6 +80,22 @@ export function detectDatabaseCapabilities(): DatabaseCapabilities {
             idType: 'number',
             supportsTransactions: true,
             supportsFullTextSearch: true,
+        };
+    }
+
+    if (databaseUrl.startsWith('sqlserver://')) {
+        return {
+            provider: 'sqlserver',
+            schemaFile: 'schema.sqlserver.prisma',
+            supportsJSON: false, // The Prisma 6 connector has no Json type
+            supportsScalarArrays: false,
+            supportsSkipDuplicates: false,
+            supportsManyToMany: true,
+            supportsParallel: true,
+            maxConcurrency: 8,
+            idType: 'number',
+            supportsTransactions: true,
+            supportsFullTextSearch: false,
         };
     }
 

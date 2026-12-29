@@ -65,8 +65,9 @@ describe('Raw SQL escaping', () => {
   it('doubles backslashes only in MySQL', () => {
     for (const provider of ['postgresql', 'sqlite', 'sqlserver']) {
       const prisma = useProvider(provider);
-      expect(BaseEntityHelpers.escapeValue("a\\'b", prisma)).toBe("'a\\''b'");
-      expect(BaseEntityHelpers.escapeValue({ k: 'a\\b' }, prisma, true)).toBe(`'{"k":"a\\\\b"}'`);
+      const prefix = provider === 'sqlserver' ? 'N' : '';
+      expect(BaseEntityHelpers.escapeValue("a\\'b", prisma)).toBe(`${prefix}'a\\''b'`);
+      expect(BaseEntityHelpers.escapeValue({ k: 'a\\b' }, prisma, true)).toBe(`${prefix}'{"k":"a\\\\b"}'`);
     }
 
     const mysql = useProvider('mysql');

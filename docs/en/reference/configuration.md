@@ -32,6 +32,7 @@ The configuration is global. A later call changes only the options that it names
 | `upsertManyUseRawQuery` | `boolean` | `true` | Default of `useRawQuery` in `upsertMany` |
 | `upsertManyHooks` | `{ before?, after? }` | None | Run around every `upsertMany` |
 | `caseInsensitiveSearch` | `boolean` | `true` | [Letter case](page:reference/search#letter-case) in text operators |
+| `mongodb` | `{ nullMatchesMissing?: boolean }` | `{ nullMatchesMissing: false }` | On MongoDB, `null` conditions [also match missing fields](page:reference/search#operators). Planned to be `true` by default in 4.0 |
 
 ## Environment variables
 

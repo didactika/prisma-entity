@@ -18,7 +18,7 @@ const withoutAge = await User.findByFilter({ age: null });
 const byAuthor = await Post.findByFilter({ author: { id: 1 } });
 ```
 
-- Un valor compara por igualdad. `null` significa `IS NULL`.
+- Un valor compara por igualdad. `null` significa `IS NULL`. En MongoDB solo coincide con un campo que el documento no tiene si se activa `mongodb.nullMatchesMissing`. Consulte [Operadores](page:reference/search#operadores).
 - Un objeto anidado filtra por una relación.
 - Una lista filtra una lista de escalares: la columna debe contener todos los valores.
 - En una lectura, `''`, `undefined` y `[]` se ignoran. Un filtro vacío coincide con todos los registros. Consulte [Seguridad](page:concepts/security#filtros-que-coinciden-con-todo).

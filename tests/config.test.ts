@@ -8,6 +8,7 @@ import {
     resetPrismaConfiguration,
     type PrismaConfig
 } from '../src/index';
+import { isNullMatchingMissing } from '../src/core/config';
 
 describe('Connection Pool Configuration', () => {
     let originalEnv: string | undefined;
@@ -84,6 +85,30 @@ describe('Connection Pool Configuration', () => {
 
             expect(() => configurePrisma(prisma, { upsertManyUseRawQuery: 'yes' as any }))
                 .toThrow('upsertManyUseRawQuery must be a boolean');
+        });
+        
+        it('should validate mongodb.nullMatchesMissing', () => {
+            const prisma = new PrismaClient();
+
+            expect(() => configurePrisma(prisma, { mongodb: true as any }))
+                .toThrow('mongodb must be an object');
+            expect(() => configurePrisma(prisma, { mongodb: { nullMatchesMissing: 'yes' as any } }))
+                .toThrow('mongodb.nullMatchesMissing must be a boolean');
+        });
+
+        it('should match missing fields only when asked, and keep it across later calls', () => {
+            const prisma = new PrismaClient();
+
+            configurePrisma(prisma);
+            expect(isNullMatchingMissing()).toBe(false);
+
+            configurePrisma(prisma, { mongodb: { nullMatchesMissing: true } });
+            configurePrisma(prisma, { maxConcurrency: 2 });
+            configurePrisma(prisma, { mongodb: {} });
+            expect(isNullMatchingMissing()).toBe(true);
+
+            resetPrismaConfiguration();
+            expect(isNullMatchingMissing()).toBe(false);
         });
         
         it('should accept valid configuration values', () => {

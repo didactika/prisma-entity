@@ -20,12 +20,16 @@ order: 5
 | MySQL 8.0 | Yes |
 | PostgreSQL 15 | Yes |
 | MongoDB 7 | Yes |
-| SQL Server | No. The code has a path for it |
+| SQL Server 2022 | Yes |
 
 Differences by database:
 
 - PostgreSQL skips collisions in `createMany` within the statement. The other databases write the group again one record at a time.
 - SQLite accepts fewer parameters in a query than a long `notIn` needs. See [Long lists](page:reference/search#long-lists).
+- The SQL Server connector of Prisma 6 has no enums, no lists of scalars and no `Json` type, so none of them is tested there.
+- SQL Server accepts 2,100 parameters in a query. See [Long lists](page:reference/search#long-lists).
+- SQL Server rejects schemas with more than one cascade path to a table. Prisma asks for `NoAction` on one of the relations.
+- On SQL Server, `upsertMany` does not send the value of an `autoincrement()` id when it inserts a record. The database generates it.
 - `upsertMany` writes raw SQL on SQL databases. On MongoDB it uses Prisma calls.
 - JSON filtering depends on the database. See [Search](page:reference/search#json-columns-and-embedded-documents).
 - MongoDB needs a replica set for transactions, as Prisma requires.

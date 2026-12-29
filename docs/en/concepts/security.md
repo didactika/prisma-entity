@@ -30,7 +30,7 @@ Accept only the fields that you list, or build the tree yourself from a few para
 
 Reads ignore empty values. If nothing is left, `findByFilter` returns every row.
 
-- In `findByFilter` and `countByFilter`, `''`, `undefined` and `[]` are ignored. A nested object with one empty value is ignored as a whole.
+- In `findByFilter` and `countByFilter`, `''`, `undefined` and `[]` are ignored. A nested object with one empty value is ignored as a whole. `null` is a value, also inside a nested object.
 - `deleteByFilter` and `updateByFilter` never leave part of `filter` or `search` out. `''`, `0` and `false` are applied as values. `undefined`, an empty list, an empty nested object or a condition that cannot be applied throws.
 - An empty `filter` with no `search` still matches every row.
 - An empty `like`, `startsWith` or `endsWith` matches every value that is not `null`, so a write rejects it.

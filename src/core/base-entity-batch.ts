@@ -279,9 +279,11 @@ export default class BaseEntityBatch {
 
                 if (orConditions.length > 0) {
                     try {
-                        const createdRecords = await entityModel.findMany({
-                            where: { OR: orConditions }
-                        });
+                        const createdRecords = await executeWithOrBatching<TModel & { id: number | string }>(
+                            entityModel,
+                            orConditions,
+                            { parallel: false, fieldsPerCondition: Math.max(...uniqueConstraints.map(c => c.length)) }
+                        );
 
                         const recordMap = new Map<string, TModel & { id: number | string }>();
                         for (const record of createdRecords) {
@@ -845,9 +847,11 @@ export default class BaseEntityBatch {
 
         if (orConditionsForM2M.length > 0) {
             try {
-                const records = await entityModel.findMany({
-                    where: { OR: orConditionsForM2M }
-                });
+                const records = await executeWithOrBatching<Record<string, unknown> & { id: number | string }>(
+                    entityModel,
+                    orConditionsForM2M,
+                    { parallel: false, fieldsPerCondition: Math.max(...uniqueConstraints.map(c => c.length)) }
+                );
                 for (const record of records) {
                     if (allowedEntityIds && !allowedEntityIds.has(record.id)) {
                         continue;
@@ -1547,7 +1551,9 @@ export default class BaseEntityBatch {
             }
             if (existingRecord) {
                 if (compareHasChanges(normalized, existingRecord as Record<string, unknown>)) {
-                    toUpdate.push({ id: existingRecord.id, data: normalized });
+                    // The id of a stored record never changes, and MongoDB and SQL Server reject it
+                    const { id: _id, ...data } = normalized;
+                    toUpdate.push({ id: existingRecord.id, data });
                 } else {
                     unchanged++;
                     if (collectItems) unchangedItemIds.push(existingRecord.id);

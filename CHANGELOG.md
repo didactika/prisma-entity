@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-29
+
+### Added
+
+- SQL Server 2022 is part of the tested databases.
+- The option `mongodb: { nullMatchesMissing: true }` makes `null`, `isNull` and `orNull` also match
+  a field that is missing from the document, as Prisma leaves it when no value is given. It applies
+  to `findByFilter`, `countByFilter`, `updateByFilter` and `deleteByFilter`, so a write by filter
+  can then reach more records. It is off by default, and planned to be on by default in 4.0.
+
+### Fixed
+
+- `findByFilter` and `countByFilter` dropped a `null` inside a nested object, such as
+  `{ posts: { content: null } }`. Such a read applied no condition for that object and returned more
+  records than it should, up to all of them.
+- On MySQL and PostgreSQL, `upsertMany` wrote `createdAt` and `updatedAt` in the local time of the
+  database server, not UTC as Prisma does. Rows already written that way keep the shifted value.
+- `upsertMany` failed to update a stored record when the item carried its `id`, on MongoDB and, with
+  `useRawQuery: false`, on SQL Server. An update never writes the `id` now: with
+  `useRawQuery: false`, an item with another `id` no longer changes the stored one.
+- On PostgreSQL, `upsertMany` and `updateManyById` stored the dates of `timestamptz` columns shifted
+  by the offset of the server zone, when it was not UTC. Rows already written keep the shifted value.
+- On SQL Server, `upsertMany` and `updateManyById` lost characters outside the code page of the
+  database.
+- On SQL Server, `upsertMany` wrote the local time of the server, not UTC.
+- On SQL Server, `upsertMany` dropped an id given by the item, and failed on a string id.
+- On SQL Server, `findByFilter` failed on an `in` list of more than about 2,000 values combined with
+  another condition.
+- On SQL Server, `createMany` and `upsertMany` did not write the links of relations for more than
+  about 2,000 records.
+- On MongoDB, a search with `isNull` on an embedded document failed.
+
 ## [3.2.0] - 2026-12-28
 
 ### Added

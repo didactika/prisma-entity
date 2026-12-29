@@ -222,11 +222,12 @@ describe('upsert-utils', () => {
             expect(sql).toContain('EXCLUDED.');
         });
 
-        it('should use NOW() for updatedAt column', () => {
+        it('should write the current UTC time, with its zone, in updatedAt', () => {
             const items = [{ name: 'Alice', email: 'alice@example.com' }];
             const sql = buildPostgreSQLUpsert(meta, items, prisma);
 
-            expect(sql).toContain('NOW()');
+            expect(sql).toMatch(/"updatedAt" = '\d{4}-\d{2}-\d{2}T[\d:.]+Z'/);
+            expect(sql).not.toContain('NOW()');
         });
 
         it('should handle multiple items in VALUES', () => {
@@ -275,8 +276,8 @@ describe('upsert-utils', () => {
             expect(sql).toContain("'alice@example.com'");
             // Timestamps are always included since Prisma handles them at app level
             expect(sql).toMatch(/INSERT INTO.*\("email", "createdAt", "updatedAt"\)/);
-            // Should use NOW() for the missing timestamp values
-            expect(sql).toContain('NOW()');
+            // Should use the current UTC time for the missing timestamp values
+            expect(sql).toMatch(/VALUES \('alice@example\.com', '\d{4}-[^']+Z', '\d{4}-[^']+Z'\)/);
         });
 
         it('should use the correct conflict columns from unique constraint', () => {
@@ -338,7 +339,7 @@ describe('upsert-utils', () => {
 
             expect(sql).toContain('<=>');
             expect(sql).toContain('IF(');
-            expect(sql).toContain('NOW(3)');
+            expect(sql).toContain('UTC_TIMESTAMP(3)');
         });
 
         it('should place updatedAt IF condition before other SET columns', () => {
@@ -506,11 +507,11 @@ describe('upsert-utils', () => {
             expect(sql).toContain('[users]');
         });
 
-        it('should use GETDATE() for updatedAt', () => {
+        it('should use GETUTCDATE() for updatedAt', () => {
             const items = [{ name: 'Alice', email: 'alice@example.com' }];
             const sql = buildSQLServerUpsert(meta, items, prisma);
 
-            expect(sql).toContain('GETDATE()');
+            expect(sql).toContain('GETUTCDATE()');
         });
     });
 

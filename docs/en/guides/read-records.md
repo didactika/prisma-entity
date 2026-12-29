@@ -18,7 +18,7 @@ const withoutAge = await User.findByFilter({ age: null });
 const byAuthor = await Post.findByFilter({ author: { id: 1 } });
 ```
 
-- A value compares by equality. `null` means `IS NULL`.
+- A value compares by equality. `null` means `IS NULL`. On MongoDB it matches a field that the document does not have only with `mongodb.nullMatchesMissing`. See [Operators](page:reference/search#operators).
 - A nested object filters on a relation.
 - A list filters a list of scalars: the column must contain all the values.
 - In a read, `''`, `undefined` and `[]` are ignored. An empty filter matches every record. See [Security](page:concepts/security#filters-that-match-everything).

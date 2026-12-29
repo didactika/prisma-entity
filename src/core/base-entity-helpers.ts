@@ -507,10 +507,7 @@ export default class BaseEntityHelpers {
         }
 
         if (value instanceof Date) {
-            const iso = value.toISOString();
-            return this.getEscapeProvider(prisma) === 'sqlite'
-                ? String(value.getTime())
-                : `'${iso.slice(0, 23).replace('T', ' ')}'`;
+            return this.quoteDate(value, this.getEscapeProvider(prisma));
         }
 
         if (Array.isArray(value)) {
@@ -553,11 +550,24 @@ export default class BaseEntityHelpers {
     }
 
     /**
-     * Wraps text in a SQL string literal. Only MySQL treats the backslash as an escape character.
+     * Wraps text in a SQL string literal. Only MySQL treats the backslash as an escape character,
+     * and SQL Server needs the `N` prefix to keep characters outside the database code page.
      */
     private static quoteString(value: string, provider: DatabaseProvider): string {
         const quoted = value.replace(/'/g, "''");
+        if (provider === 'sqlserver') return `N'${quoted}'`;
         return `'${provider === 'mysql' ? quoted.replace(/\\/g, '\\\\') : quoted}'`;
+    }
+
+    /**
+     * Writes a date as Prisma stores it, in UTC. PostgreSQL gets the zone too: a `timestamptz`
+     * column would otherwise read the value in the zone of the session, and `timestamp` ignores it.
+     */
+    private static quoteDate(value: Date, provider: DatabaseProvider): string {
+        if (provider === 'sqlite') return String(value.getTime());
+
+        const iso = value.toISOString();
+        return provider === 'postgresql' ? `'${iso}'` : `'${iso.slice(0, 23).replace('T', ' ')}'`;
     }
 
     /**

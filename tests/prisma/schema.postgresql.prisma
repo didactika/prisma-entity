@@ -136,7 +136,8 @@ model TaskItem {
 
 // Model with a string primary key
 model Token {
-  id        String    @id @default(uuid())
-  label     String
-  expiresAt DateTime?
+  id         String    @id @default(uuid())
+  label      String
+  expiresAt  DateTime?
+  verifiedAt DateTime? @db.Timestamptz(3)
 }

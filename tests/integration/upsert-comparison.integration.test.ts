@@ -734,4 +734,31 @@ describe('Upsert Comparison Integration Tests', () => {
       expect(nulled.discount).toBeNull();
     });
   });
+
+  describe('Items that carry the id of the stored record', () => {
+    it.each([true, false])('should update it (useRawQuery: %s)', async useRawQuery => {
+      const stored = await db.client.product.create({ data: { name: 'Widget', sku: 'ID-001', price: 1 } });
+
+      const result = await Product.upsertMany(
+        [{ id: stored.id, name: 'Renamed', sku: 'ID-001', price: 2 }],
+        { useRawQuery }
+      );
+
+      expect(result.counts.updated).toBe(1);
+      expect(await db.client.product.findMany()).toEqual([
+        expect.objectContaining({ id: stored.id, name: 'Renamed' }),
+      ]);
+    });
+
+    it.each([true, false])('should keep the stored id when the item carries another (useRawQuery: %s)', async useRawQuery => {
+      const stored = await db.client.product.create({ data: { name: 'Widget', sku: 'ID-002' } });
+      const other = typeof stored.id === 'number' ? stored.id + 1000 : '0123456789abcdef01234567';
+
+      await Product.upsertMany([{ id: other, name: 'Renamed', sku: 'ID-002' }], { useRawQuery });
+
+      expect(await db.client.product.findMany()).toEqual([
+        expect.objectContaining({ id: stored.id, name: 'Renamed' }),
+      ]);
+    });
+  });
 });

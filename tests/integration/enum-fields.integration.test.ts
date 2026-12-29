@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/glo
 import BaseEntity from '../../src/core/base-entity';
 import { Property } from '../../src/core/decorators/property.decorator';
 import { createTestDb, type TestDbInstance } from '../helpers/test-db';
+import { detectDatabaseCapabilities } from '../helpers/database-detector';
 import { configurePrisma, resetPrismaConfiguration } from '../../src/core/config';
 
 type TaskStatus = 'PENDING' | 'ACTIVE' | 'COMPLETED';
@@ -32,7 +33,9 @@ class TaskItemEntity extends BaseEntity<ITaskItem> implements ITaskItem {
   }
 }
 
-describe('Prisma Enum Fields - Integration Tests', () => {
+const describeWithEnums = detectDatabaseCapabilities().provider === 'sqlserver' ? describe.skip : describe;
+
+describeWithEnums('Prisma Enum Fields - Integration Tests', () => {
   let db: TestDbInstance;
 
   beforeAll(async () => {

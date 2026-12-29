@@ -209,6 +209,19 @@ describe('SearchUtils', () => {
     });
 
     /**
+     * Test: should keep a null inside a nested object
+     */
+    it('should keep a null inside a nested object', () => {
+      expect(SearchUtils.applyDefaultFilters({ posts: { content: null } })).toEqual({
+        posts: { is: { content: { equals: null } } },
+      });
+      expect(SearchUtils.applyDefaultFilters({ author: { name: 'John', age: null } })).toEqual({
+        author: { is: { name: { equals: 'John' }, age: { equals: null } } },
+      });
+      expect(SearchUtils.applyDefaultFilters({ author: { name: '', age: null } })).toEqual({});
+    });
+
+    /**
      * Test: should handle multiple fields
      */
     it('should handle multiple fields', () => {

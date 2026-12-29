@@ -23,6 +23,8 @@ export interface UpsertColumnMeta {
     hasDefault: boolean;
     isUpdatedAt: boolean;
     isRequired: boolean;
+    /** Whether the database generates the value itself, as an identity column does */
+    isAutoIncrement?: boolean;
 }
 
 export interface UpsertMetadata {
@@ -95,6 +97,7 @@ export function getUpsertMetadata(modelName: string, modelInfo: ModelInfo): Upse
             hasDefault,
             isUpdatedAt,
             isRequired,
+            isAutoIncrement: (field as any).default?.name === 'autoincrement',
         });
     }
 
@@ -174,14 +177,18 @@ function getInsertableColumns(
 }
 
 /**
- * Returns the database-specific SQL expression for "current timestamp".
+ * Returns the database-specific SQL for the current time, in UTC as Prisma writes it.
+ *
+ * @remarks
+ * PostgreSQL gets a literal with its zone: a `timestamp` column keeps the UTC time and ignores the
+ * zone, and a `timestamptz` column keeps the instant.
  */
 function nowExpression(provider: DatabaseProvider): string {
     switch (provider) {
-        case 'mysql': return 'NOW(3)';
-        case 'postgresql': return 'NOW()';
+        case 'mysql': return 'UTC_TIMESTAMP(3)';
+        case 'postgresql': return `'${new Date().toISOString()}'`;
         case 'sqlite': return String(Date.now());
-        case 'sqlserver': return 'GETDATE()';
+        case 'sqlserver': return 'GETUTCDATE()';
         default: return 'NOW()';
     }
 }
@@ -305,7 +312,7 @@ export function buildPostgreSQLUpsert(
     const setClauses: string[] = [];
     for (const col of updatable) {
         if (col.isUpdatedAt) {
-            setClauses.push(`${q(col.dbName, prisma)} = NOW()`);
+            setClauses.push(`${q(col.dbName, prisma)} = ${nowExpression('postgresql')}`);
         } else {
             const qCol = q(col.dbName, prisma);
             setClauses.push(`${qCol} = EXCLUDED.${qCol}`);
@@ -365,9 +372,9 @@ export function buildMySQLUpsert(
             const nullSafeChecks = comparable
                 .map(c => `${q(c.dbName, prisma)} <=> VALUES(${q(c.dbName, prisma)})`)
                 .join(' AND ');
-            setClauses.push(`${qCol} = IF(${nullSafeChecks}, ${qCol}, NOW(3))`);
+            setClauses.push(`${qCol} = IF(${nullSafeChecks}, ${qCol}, ${nowExpression('mysql')})`);
         } else {
-            setClauses.push(`${qCol} = NOW(3)`);
+            setClauses.push(`${qCol} = ${nowExpression('mysql')}`);
         }
     }
     for (const col of updatable) {
@@ -485,7 +492,7 @@ export function buildSQLServerUpsert(
     if (updatable.length > 0) {
         const updateSets = updatable.map(col => {
             if (col.isUpdatedAt) {
-                return `target.${bracket(col.dbName)} = GETDATE()`;
+                return `target.${bracket(col.dbName)} = ${nowExpression('sqlserver')}`;
             }
             return `target.${bracket(col.dbName)} = source.${bracket(col.dbName)}`;
         });
@@ -501,7 +508,7 @@ export function buildSQLServerUpsert(
     }
 
     // WHEN NOT MATCHED
-    const insertColsForMerge = insertCols.filter(c => !c.isId || !c.hasDefault);
+    const insertColsForMerge = insertCols.filter(c => !c.isId || !(c.isAutoIncrement ?? c.hasDefault));
     const notMatchedCols = insertColsForMerge.map(c => bracket(c.dbName)).join(', ');
     const notMatchedVals = insertColsForMerge.map(c => `source.${bracket(c.dbName)}`).join(', ');
     const notMatchedClause = `WHEN NOT MATCHED THEN\n  INSERT (${notMatchedCols}) VALUES (${notMatchedVals})`;
@@ -805,7 +812,7 @@ export async function executeMassivePostgresUpsert(
 
     const setClauses = updatable.map(col => {
         if (col.isUpdatedAt) {
-            return `${q(col.dbName, prisma)} = NOW()`;
+            return `${q(col.dbName, prisma)} = ${nowExpression('postgresql')}`;
         }
         return `${q(col.dbName, prisma)} = s.${q(col.dbName, prisma)}`;
     }).join(', ');
