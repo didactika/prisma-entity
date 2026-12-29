@@ -24,4 +24,4 @@ For whoever changes the library. The guides explain how to use it.
 
 - [Requirements and use cases](./requirements/README.md)
 - [Domain model](./domain/README.md) and [glossary](./domain/glossary.md)
-- [Traceability](./quality/traceability.csv) and [open questions](./quality/open-questions.md)
+- [Traceability](./quality/traceability.csv)

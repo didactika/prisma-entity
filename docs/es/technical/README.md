@@ -24,4 +24,4 @@ Para quien modifica la biblioteca. Las guías explican cómo usarla.
 
 - [Requisitos y casos de uso](./requirements/README.md)
 - [Modelo de dominio](./domain/README.md) y [glosario](./domain/glossary.md)
-- [Trazabilidad](./quality/traceability.csv) y [preguntas abiertas](./quality/open-questions.md)
+- [Trazabilidad](./quality/traceability.csv)
