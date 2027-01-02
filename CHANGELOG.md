@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1] - 2027-01-02
+
 ### Security
 
 - `ObjectUtils.assign` throws on a path with a `__proto__`, `constructor` or `prototype` segment.
