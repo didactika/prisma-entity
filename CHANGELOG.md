@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `ObjectUtils.assign` throws on a path with a `__proto__`, `constructor` or `prototype` segment.
+  The filters built from an input object fail the same way when one of its keys has such a name.
+
 ## [3.3.0] - 2026-12-29
 
 ### Added

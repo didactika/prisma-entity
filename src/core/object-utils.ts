@@ -6,12 +6,20 @@
  */
 export default class ObjectUtils {
     /**
+     * Path segments that would reach the prototype of an object
+     * @private
+     */
+    private static readonly UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+    /**
      * Assigns a value to a nested path in an object, creating intermediate objects as needed
      * 
      * @param target - The object to modify
      * @param path - Dot-separated path to the property (e.g., 'user.profile.name')
      * @param value - The value to assign
      * @param modelInfo - Optional Prisma model information for relation-aware structure creation
+     * @throws Error if a segment of the path is `__proto__`, `constructor` or `prototype`; the
+     * target is then left unchanged
      * 
      * @remarks
      * - Creates intermediate objects if they don't exist
@@ -40,6 +48,10 @@ export default class ObjectUtils {
      */
     public static assign(target: Record<string, any>, path: string, value: any, modelInfo?: any): void {
         const keys = path.split(".");
+        if (keys.some((key) => this.UNSAFE_KEYS.has(key))) {
+            throw new Error(`Invalid path "${path}": "__proto__", "constructor" and "prototype" are not allowed.`);
+        }
+
         let current = target;
         let currentModelInfo = modelInfo;
 
@@ -47,7 +59,7 @@ export default class ObjectUtils {
             const key = keys[index];
             
             if (index === keys.length - 1) {
-                current[key] = value;
+                this.define(current, key, value);
             } else if (current[key] && typeof current[key] === "object") {
                 const result = this.navigateIntoExisting(current[key], key, currentModelInfo);
                 current = result.target;
@@ -86,8 +98,9 @@ export default class ObjectUtils {
      */
     private static createNewStructure(parent: any, key: string, modelInfo: any): { target: any; modelInfo: any } {
         if (!modelInfo) {
-            parent[key] = {};
-            return { target: parent[key], modelInfo: null };
+            const child = {};
+            this.define(parent, key, child);
+            return { target: child, modelInfo: null };
         }
 
         const field = modelInfo?.fields?.find((f: any) => f.name === key);
@@ -95,16 +108,26 @@ export default class ObjectUtils {
         if (field && field.kind === 'object') {
             // It's a relation - create with wrapper
             const wrapper = field.isList ? 'some' : 'is';
-            parent[key] = { [wrapper]: {} };
+            const child = {};
+            this.define(parent, key, { [wrapper]: child });
             return {
-                target: parent[key][wrapper],
+                target: child,
                 modelInfo: this.getNextModelInfo(key, modelInfo)
             };
         }
         
         // Not a relation - create plain object
-        parent[key] = {};
-        return { target: parent[key], modelInfo: null };
+        const child = {};
+        this.define(parent, key, child);
+        return { target: child, modelInfo: null };
+    }
+
+    /**
+     * Writes an own, enumerable property without invoking inherited setters
+     * @private
+     */
+    private static define(target: object, key: string, value: unknown): void {
+        Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
     }
 
     /**

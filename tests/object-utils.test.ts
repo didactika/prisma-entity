@@ -7,6 +7,38 @@ import { describe, it, expect } from '@jest/globals';
 import ObjectUtils from '../src/core/object-utils';
 
 describe('ObjectUtils', () => {
+  describe('assign with unsafe paths', () => {
+    /**
+     * Test: should reject segments that reach the prototype and leave everything unchanged
+     */
+    it.each([
+      '__proto__.polluted',
+      'constructor.prototype.polluted',
+      'user.__proto__.polluted',
+      'user.prototype',
+      '__proto__',
+    ])('should reject %s', (path) => {
+      const target = {};
+      expect(() => ObjectUtils.assign(target, path, 'yes')).toThrow('Invalid path');
+      expect(target).toEqual({});
+      expect(Object.getPrototypeOf(target)).toBe(Object.prototype);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
+
+    /**
+     * Test: should treat names inherited from Object.prototype as ordinary own keys
+     */
+    it('should assign keys that only resemble prototype members', () => {
+      const target: Record<string, any> = {};
+      ObjectUtils.assign(target, 'toString.valueOf', 1);
+      ObjectUtils.assign(target, 'user.proto', 2);
+      expect(Object.keys(target)).toEqual(['toString', 'user']);
+      expect(target.toString).toEqual({ valueOf: 1 });
+      expect(target.user).toEqual({ proto: 2 });
+      expect(typeof Object.prototype.toString).toBe('function');
+    });
+  });
+
   describe('assign', () => {
     /**
      * Test: should assign value to simple path

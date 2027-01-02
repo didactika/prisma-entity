@@ -91,5 +91,13 @@
   },
   "peerDependencies": {
     "@prisma/client": ">=6.0.0 <7.0.0"
+  },
+  "overrides": {
+    "glob@^10": {
+      "minimatch": "^11.0.25"
+    },
+    "test-exclude@^7": {
+      "minimatch": "^11.0.25"
+    }
   }
 }
