@@ -42,7 +42,7 @@ La configuración es global. Una llamada posterior solo cambia las opciones que 
 
 La biblioteca toma el tipo de base de datos del cliente de Prisma. Solo lee ese nombre de variable: si su esquema usa otro y configura parámetros del pool, defina también `DATABASE_URL` con el mismo valor. Protocolos conocidos: `postgresql`, `postgres`, `mysql`, `file`, `sqlite`, `sqlserver`, `mongodb`, `mongodb+srv`.
 
-La biblioteca no lee `DATABASE_URL_MYSQL`, `DATABASE_URL_POSTGRESQL` ni `DATABASE_URL_MONGODB`. Solo las usan los esquemas de las pruebas del repositorio.
+La biblioteca no lee `DATABASE_URL_MYSQL`, `DATABASE_URL_POSTGRESQL`, `DATABASE_URL_SQLSERVER` ni `DATABASE_URL_MONGODB`. Solo las usan los esquemas de las pruebas del repositorio.
 
 ## Valores por base de datos
 

@@ -42,7 +42,7 @@ The configuration is global. A later call changes only the options that it names
 
 The library takes the database type from the Prisma client. It reads that variable name only: if your schema uses another one and you set pool parameters, set `DATABASE_URL` too, with the same value. Known protocols: `postgresql`, `postgres`, `mysql`, `file`, `sqlite`, `sqlserver`, `mongodb`, `mongodb+srv`.
 
-The library does not read `DATABASE_URL_MYSQL`, `DATABASE_URL_POSTGRESQL` or `DATABASE_URL_MONGODB`. Only the schemas of the repository tests use them.
+The library does not read `DATABASE_URL_MYSQL`, `DATABASE_URL_POSTGRESQL`, `DATABASE_URL_SQLSERVER` or `DATABASE_URL_MONGODB`. Only the schemas of the repository tests use them.
 
 ## Defaults by database
 
