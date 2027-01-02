@@ -1,6 +1,6 @@
 {
   "name": "@didactika/prisma-entity",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "publishConfig": {
     "access": "public"
   },
@@ -97,7 +97,9 @@
       "minimatch": "^11.0.25"
     },
     "test-exclude@^7": {
+      "glob": "^15.0.14",
       "minimatch": "^11.0.25"
-    }
+    },
+    "effect": "^3.22.1"
   }
 }
